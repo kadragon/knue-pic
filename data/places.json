@@ -15549,6 +15549,10 @@
         {
           "date": "2026-03-12",
           "amount": 105000
+        },
+        {
+          "date": "2026-11-10",
+          "amount": 105000
         }
       ]
     },
@@ -17177,23 +17181,6 @@
         {
           "date": "2026-10-13",
           "amount": 2115000
-        }
-      ]
-    },
-    {
-      "id": "restaurant_000680",
-      "name": "훌랄라치킨 청주교원대점",
-      "category": "음식점",
-      "subcategory": "치킨,닭강정",
-      "kind": "restaurant",
-      "address": "충청북도 청주시 흥덕구 강내면 태성탑연로 262 상가동 107호",
-      "lat": 36.607655,
-      "lng": 127.3531873,
-      "naverUrl": "https://map.naver.com/p/search/%ED%9B%8C%EB%9E%84%EB%9D%BC%EC%B9%98%ED%82%A8%20%EC%B2%AD%EC%A3%BC%EA%B5%90%EC%9B%90%EB%8C%80%EC%A0%90",
-      "transactions": [
-        {
-          "date": "2026-11-10",
-          "amount": 105000
         }
       ]
     }
