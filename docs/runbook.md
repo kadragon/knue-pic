@@ -96,6 +96,7 @@ python -m collector.build_places             # emits data/places.json from appro
 # → updatedAt = last day of the newest collected month; collect the month before building
 # → also appends any new place to collector/id_map.json; commit that file with the dataset
 python -m collector.validate data/places.json  # PRD §32 checks; non-zero exit = do not publish
+npm run build                                # copies the new places.json into dist/, which preview serves
 npm run preview                              # eyeball the result before committing
 ```
 
