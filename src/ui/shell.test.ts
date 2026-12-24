@@ -6,7 +6,6 @@ import {
   SOURCE_LINE,
   mapCoveredInsets,
   renderShell,
-  setShellMapFirst,
   setShellMapUnavailable,
   setShellUpdatedAt,
 } from './shell';
@@ -24,7 +23,8 @@ describe('renderShell', () => {
   it('puts the provenance above the content slot, not below it', () => {
     const root = document.createElement('div');
 
-    renderShell(root, { updatedAt: '2026-08-01' });
+    renderShell(root);
+    setShellUpdatedAt(root, '2026-08-01');
 
     // The ranked list runs to hundreds of rows. Provenance placed after `#content` is reachable
     // only by scrolling past all of them, which is what PRD §21's "every screen" rules out — so
@@ -47,7 +47,8 @@ describe('renderShell', () => {
 
   it('shows the update date only when the dataset provides one', () => {
     const withDate = document.createElement('div');
-    renderShell(withDate, { updatedAt: '2026-08-01' });
+    renderShell(withDate);
+    setShellUpdatedAt(withDate, '2026-08-01');
     expect(withDate.textContent).toContain('데이터 기준일: 2026년 8월 1일');
 
     const withoutDate = document.createElement('div');
@@ -57,7 +58,8 @@ describe('renderShell', () => {
 
   it('rewrites the update date in place instead of adding a second line', () => {
     const root = document.createElement('div');
-    renderShell(root, { updatedAt: '2026-07-01' });
+    renderShell(root);
+    setShellUpdatedAt(root, '2026-07-01');
     const line = root.querySelector('.shell-updated');
 
     setShellUpdatedAt(root, '2026-08-01');
@@ -96,7 +98,7 @@ describe('renderShell map-first frame', () => {
   it('leaves a map region for the map to mount into, and no map in it yet', () => {
     const root = document.createElement('div');
 
-    renderShell(root, { mapFirst: true, onRecentre: () => {} });
+    renderShell(root, { onRecentre: () => {} });
 
     // The region exists from the first paint, so a reader never sees the list shift sideways when
     // the map arrives — and nothing draws into it until the script has loaded.
@@ -107,23 +109,19 @@ describe('renderShell map-first frame', () => {
     ]);
   });
 
-  it('marks a wide viewport as map-first and leaves a narrow one alone', () => {
-    const wide = document.createElement('div');
-    renderShell(wide, { mapFirst: true, onRecentre: () => {} });
+  it('marks the frame as map-first from the first paint', () => {
+    const root = document.createElement('div');
 
-    const narrow = document.createElement('div');
-    renderShell(narrow, { mapFirst: false, onRecentre: () => {} });
+    renderShell(root);
 
-    // The layout flag is explicit; bootstrap requests the map at every width.
-    expect(wide.classList.contains('is-map-first')).toBe(true);
-    expect(narrow.classList.contains('is-map-first')).toBe(false);
-    expect(mapRegion(narrow)).not.toBeNull();
+    // Every width gets the map; the stylesheet decides between the panel and the sheet.
+    expect(root.classList.contains('is-map-first')).toBe(true);
   });
 
   it('puts the content slot before the map region, so a keyboard walk meets the content first', () => {
     const root = document.createElement('div');
 
-    renderShell(root, { mapFirst: true, onRecentre: () => {} });
+    renderShell(root, { onRecentre: () => {} });
 
     expect(root.firstElementChild?.className).toBe('sheet-panel');
     expect(root.lastElementChild?.className).toBe('map-shell-map');
@@ -133,7 +131,7 @@ describe('renderShell map-first frame', () => {
     const root = document.createElement('div');
     const recentre = vi.fn();
 
-    renderShell(root, { mapFirst: true, onRecentre: recentre });
+    renderShell(root, { onRecentre: recentre });
     mapRegion(root)?.querySelector<HTMLButtonElement>('.map-recentre')?.click();
 
     // The button is the reader's way back to the campus after panning off into 대전; the shell has
@@ -145,24 +143,10 @@ describe('renderShell map-first frame', () => {
   it('renders no recentre control when there is nothing to recentre', () => {
     const root = document.createElement('div');
 
-    renderShell(root, { mapFirst: true });
+    renderShell(root);
 
     // A button that does nothing is a tab stop onto a dead end.
     expect(root.querySelector('.map-recentre')).toBeNull();
-  });
-
-  it('flips the layout back to today\'s when a narrow window comes back to wide', () => {
-    const root = document.createElement('div');
-    renderShell(root, { mapFirst: false, onRecentre: () => {} });
-
-    setShellMapFirst(root, true);
-    expect(root.classList.contains('is-map-first')).toBe(true);
-
-    setShellMapFirst(root, false);
-    expect(root.classList.contains('is-map-first')).toBe(false);
-    // The layout flipped; the region and its control are still there for the next widening.
-    expect(mapRegion(root)).not.toBeNull();
-    expect(root.querySelector('.map-recentre')).not.toBeNull();
   });
 });
 
@@ -173,7 +157,7 @@ describe('renderShell map-first frame', () => {
 describe('setShellMapUnavailable', () => {
   it('takes the map region away and says so once, at the top of the content', () => {
     const root = document.createElement('div');
-    renderShell(root, { mapFirst: true, onRecentre: () => {} });
+    renderShell(root, { onRecentre: () => {} });
     const content = root.querySelector<HTMLElement>('#content') ?? null;
     expect(content).not.toBeNull();
     content?.append(document.createElement('p'));
@@ -195,7 +179,7 @@ describe('setShellMapUnavailable', () => {
 
   it('says it once however often the failure arrives', () => {
     const root = document.createElement('div');
-    renderShell(root, { mapFirst: true, onRecentre: () => {} });
+    renderShell(root, { onRecentre: () => {} });
 
     setShellMapUnavailable(root);
     setShellMapUnavailable(root);
@@ -207,7 +191,7 @@ describe('setShellMapUnavailable', () => {
 
   it('keeps the content and search working', () => {
     const root = document.createElement('div');
-    renderShell(root, { mapFirst: true, onRecentre: () => {} });
+    renderShell(root, { onRecentre: () => {} });
     const search = document.createElement('div');
     search.className = 'search-slot';
     root.querySelector('#content')?.append(search);
@@ -217,38 +201,6 @@ describe('setShellMapUnavailable', () => {
     expect(root.querySelector('.search-slot')).toBe(search);
     expect(root.textContent).toContain(SOURCE_LINE);
     expect(root.textContent).toContain(DISCLAIMER);
-  });
-
-  it('falls back even when the layout was already narrowed before the failure arrived', () => {
-    const root = document.createElement('div');
-    renderShell(root, { mapFirst: true, onRecentre: () => {} });
-
-    // A map was mounted, so a failure is a failure whatever the reader has resized to. Keying this
-    // on the layout class instead would drop it, and widening the window would then show a panel
-    // beside a map that never came.
-    setShellMapFirst(root, false);
-    setShellMapUnavailable(root);
-
-    expect(root.querySelectorAll('.shell-map-note')).toHaveLength(1);
-    expect(root.querySelector('.map-shell-map')).toBeNull();
-  });
-
-  it('does nothing to a shell that never had a map', () => {
-    const root = document.createElement('div');
-    renderShell(root, { mapFirst: false });
-
-    setShellMapUnavailable(root);
-
-    // Nothing was mounted, so nothing failed — and the caller below the breakpoint is the one that
-    // knows that: `setShellMapUnavailable` applies a transition it was asked for, and a reader on a
-    // phone is never asked. Only the second call is a no-op here, which the case above covers.
-    expect(root.querySelectorAll('.shell-map-note')).toHaveLength(1);
-
-    const second = document.createElement('div');
-    renderShell(second, { mapFirst: true, onRecentre: () => {} });
-    setShellMapUnavailable(second);
-    setShellMapUnavailable(second);
-    expect(second.querySelectorAll('.shell-map-note')).toHaveLength(1);
   });
 });
 
@@ -260,7 +212,7 @@ describe('setShellMapUnavailable', () => {
 describe('mapCoveredInsets', () => {
   function shell(rects: Record<string, [number, number, number, number]>, floating = false) {
     const root = document.createElement('div');
-    renderShell(root, { mapFirst: true });
+    renderShell(root);
     // jsdom loads no stylesheet; the peek rule's `position: fixed` is set where it would compute.
     if (floating) root.querySelector<HTMLElement>('.shell-provenance')!.style.position = 'fixed';
     for (const [selector, [left, top, right, bottom]] of Object.entries(rects)) {
@@ -331,7 +283,7 @@ describe('mapCoveredInsets', () => {
 
   it('reports nothing once the map region is gone', () => {
     const root = document.createElement('div');
-    renderShell(root, { mapFirst: true });
+    renderShell(root);
     setShellMapUnavailable(root);
     expect(mapCoveredInsets(root)).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
   });

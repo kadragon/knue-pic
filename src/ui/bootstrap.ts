@@ -400,7 +400,6 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
       });
     }, { signal });
     renderShell(root, {
-      mapFirst: true,
       // The shell holds no map, so the press travels: before the script has loaded there is nothing
       // to move; a failed map removes the control with its region.
       onRecentre: () => {

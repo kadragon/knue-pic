@@ -5,7 +5,7 @@ import { renderShell, setShellMapUnavailable } from './shell';
 function setup() {
   const root = document.createElement('div');
   document.body.append(root);
-  renderShell(root, { mapFirst: true });
+  renderShell(root);
   const panel = root.querySelector<HTMLElement>('.sheet-panel')!;
   const handle = root.querySelector<HTMLButtonElement>('.sheet-handle')!;
   vi.spyOn(panel, 'getBoundingClientRect').mockImplementation(() => ({
