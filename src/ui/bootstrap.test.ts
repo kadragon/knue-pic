@@ -915,6 +915,63 @@ describe('bootstrap page map', () => {
     expect(liveDots(api)[0]?.title).toBe('청람카페');
   });
 
+  /** The loaded page with the map script still downloading; `arrive` delivers it. */
+  async function pageBeforeMapScript() {
+    const root = document.createElement('div');
+    const api = createFakeNaverApi();
+    let settle!: (api: FakeNaverApi) => void;
+    const pending = new Promise<FakeNaverApi>((resolve) => {
+      settle = resolve;
+    });
+    await bootstrap(root, {
+      load: () => Promise.resolve(SAMPLE_DATASET),
+      renderMap: (container, places, options) =>
+        renderPageMap(container, places, { ...options, loadApi: () => pending }),
+    });
+    const arrive = async () => {
+      settle(api);
+      await flush();
+    };
+    const litPins = () => liveDots(api)
+      .filter((marker) => marker.icon?.content.includes('is-active'))
+      .map((marker) => marker.title);
+    return { root, arrive, litPins };
+  }
+
+  const rowName = (row: Element | undefined) => row?.querySelector('.top-place-name')?.textContent;
+
+  it('lights the pin of a row hovered while the script was still loading', async () => {
+    const { root, arrive, litPins } = await pageBeforeMapScript();
+    const row = root.querySelectorAll('li.top-place')[1];
+
+    row?.dispatchEvent(new MouseEvent('mouseenter'));
+    await arrive();
+
+    expect(litPins()).toEqual([rowName(row)]);
+  });
+
+  it('lights no pin for a row the reader left before the script arrived', async () => {
+    const { root, arrive, litPins } = await pageBeforeMapScript();
+    const row = root.querySelectorAll('li.top-place')[1];
+
+    row?.dispatchEvent(new MouseEvent('mouseenter'));
+    row?.dispatchEvent(new MouseEvent('mouseleave'));
+    await arrive();
+
+    expect(litPins()).toEqual([]);
+  });
+
+  it('lights the open place rather than a row hovered before the script arrived', async () => {
+    const { root, arrive, litPins } = await pageBeforeMapScript();
+    const [opened, hovered] = root.querySelectorAll('li.top-place');
+
+    opened?.querySelector<HTMLButtonElement>('button.top-place-body')?.click();
+    hovered?.dispatchEvent(new MouseEvent('mouseenter'));
+    await arrive();
+
+    expect(litPins()).toEqual([rowName(opened)]);
+  });
+
   it('falls back the same way when the key rejects the origin after the map mounted', async () => {
     const root = document.createElement('div');
     const api = createFakeNaverApi();

@@ -59,6 +59,8 @@ export function createPageMapView(
    */
   let pinLabels = new Map<string, string>();
   let selected: PlaceRecord | null = null;
+  /** The place whose pin should be lit, kept so a map that arrives late lights it too. */
+  let highlighted: string | null = null;
 
   /**
    * The cover listeners — the root's sheet snap and the window's resize — go when the map does: past
@@ -127,14 +129,17 @@ export function createPageMapView(
         // The filters may have moved while the script was still downloading — the markers are read
         // again here rather than captured, so the map cannot answer a window the list has left.
         handle.setPlaces(markers());
-        if (selected) {
-          handle.focusPlace(selected);
-          handle.highlight(selected.id);
-        }
+        if (selected) handle.focusPlace(selected);
+        handle.highlight(highlighted);
       })
       .finally(() => {
         mounting = false;
       });
+  }
+
+  function light(placeId: string | null): void {
+    highlighted = placeId;
+    pageMap?.highlight(placeId);
   }
 
   return {
@@ -150,10 +155,10 @@ export function createPageMapView(
     select: (place) => {
       selected = place;
       pageMap?.focusPlace(place);
-      pageMap?.highlight(place?.id ?? null);
+      light(place?.id ?? null);
     },
     highlight: (placeId) => {
-      pageMap?.highlight(selected?.id ?? placeId);
+      light(selected?.id ?? placeId);
     },
     recenter: () => {
       pageMap?.recenter();
