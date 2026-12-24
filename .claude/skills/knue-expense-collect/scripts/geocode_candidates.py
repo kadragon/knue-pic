@@ -233,6 +233,9 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
 
     Reviewers annotate this file by hand. Projecting it back through FIELDS
     alone would silently delete any column they added.
+
+    A row with more cells than the header exits 2: the extra cells have no column
+    to be written back to, so a rewrite would drop them.
     """
     if not os.path.exists(path):
         return [], list(FIELDS)
@@ -240,8 +243,16 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     # column name — `status` would read as a reviewer's column and every verdict as blank.
     with open(path, encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
-        rows = list(reader)
+        rows, overlong = [], []
+        for row in reader:
+            rows.append(row)
+            if None in row:  # where DictReader puts the cells past the header
+                overlong.append(str(reader.line_num))
         found = list(reader.fieldnames or [])
+    if overlong:
+        print(f"{path} line {', '.join(overlong)}: more cells than the header — quote the text\n"
+              "that holds a comma. The file was left as it is.", file=sys.stderr)
+        raise SystemExit(2)
     columns = list(FIELDS) + [name for name in found if name not in FIELDS]
     return rows, columns
 

@@ -16,6 +16,8 @@ from __future__ import annotations
 import csv
 import json
 
+import pytest
+
 from collector.tests.skill_scripts import load_skill_script
 
 gc = load_skill_script("geocode_candidates")
@@ -214,3 +216,30 @@ def test_a_month_run_appends_pending_rows_and_keeps_the_reviewers_work(tmp_path,
         "pending,새집,새 집,새 집 | 새집,2026-07,1,,,,,,,0,,,새집,"
         "no geocoding hit; disclosed 소재지: 청주시 강내면,\r\n")
     assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_a_month_run_stops_before_any_lookup_when_a_row_has_extra_cells(
+        tmp_path, monkeypatch, capsys):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("가게", note="first| second")])
+    queue.write_bytes(queue.read_bytes().replace(b"first| second", b"first, second"))
+    before = queue.read_bytes()
+    month = tmp_path / "out" / "2026-07"
+    month.mkdir(parents=True)
+    (month / "normalized_places.json").write_text(json.dumps({"places": [
+        {"canonicalName": "새집", "displayName": "새집", "rawNames": ["새집"],
+         "visits": 1, "addresses": []},
+    ]}), encoding="utf-8")
+    looked_up = []
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(gc, "lookup", lambda name, *_: (looked_up.append(name) or [], name))
+    monkeypatch.setattr("sys.argv", ["geocode_candidates.py", "--month", "2026-07",
+                                     "--out-dir", str(tmp_path / "out"), "--csv", str(queue)])
+
+    with pytest.raises(SystemExit) as excinfo:
+        gc.main()
+
+    assert excinfo.value.code == 2
+    assert "line 2" in capsys.readouterr().err
+    assert looked_up == []
+    assert queue.read_bytes() == before
