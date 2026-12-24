@@ -18,16 +18,15 @@ venue can never quietly land on its neighbour.
 from __future__ import annotations
 
 import argparse
-import csv
 import os
 import sys
 
-# The queue's column order and the reader that preserves reviewer-added columns
-# live with the stage that creates the file. Importing them keeps one definition
+# The queue's column order, and the reader and writer that preserve reviewer-added
+# columns, live with the stage that creates the file. Importing them keeps one definition
 # of the queue's shape: a second copy here would drift the first time stage 4
 # gains a column.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from geocode_candidates import load_existing  # noqa: E402
+from geocode_candidates import load_existing, write_queue  # noqa: E402
 
 STATUSES = {"approve": "approved", "reject": "rejected"}
 
@@ -73,17 +72,6 @@ def parse_verdicts(approve: list[str], reject: list[str]) -> dict[str, str]:
     return verdicts
 
 
-def write(path: str, rows: list[dict], columns: list[str]) -> None:
-    """Write beside the target and rename, so a crash cannot truncate the queue."""
-    temp = path + ".tmp"
-    with open(temp, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({key: row.get(key, "") for key in columns})
-    os.replace(temp, path)
-
-
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--approve", nargs="*", default=[], metavar="NAME",
@@ -115,7 +103,7 @@ def main() -> int:
         print(f"{args.csv} unchanged — every named row already carried its verdict.")
         return 0
 
-    write(args.csv, rows, columns)
+    write_queue(args.csv, rows, columns)
     print(f"{changed} of {len(rows)} rows updated -> {args.csv}")
     print("Rows not named on the command line kept their status untouched.")
     return 0

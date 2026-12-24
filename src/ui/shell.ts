@@ -32,14 +32,6 @@ const MIN_UNCOVERED = 96;
 const MAP_FIRST_CLASS = 'is-map-first';
 
 export interface ShellOptions {
-  /** `updatedAt` from data/places.json, once the dataset is wired in. */
-  updatedAt?: string;
-  /**
-   * Whether this viewport gets the map-first layout. The caller decides, because the same answer
-   * decides whether the map script is loaded at all — and the layout must never claim a map the
-   * page is not going to mount.
-   */
-  mapFirst?: boolean;
   /**
    * Pressed by `학교로`. The shell holds no map, so it hands the press on; without a callback no
    * control is rendered, because a button that does nothing is a tab stop onto a dead end.
@@ -104,9 +96,8 @@ export function renderShell(root: HTMLElement, options: ShellOptions = {}): void
   panel.append(createBottomSheet(panel, scroll), scroll);
   root.replaceChildren(panel, mapRegion(options.onRecentre));
 
-  if (options.mapFirst === true) root.classList.add(MAP_FIRST_CLASS);
-
-  if (options.updatedAt) setShellUpdatedAt(root, options.updatedAt);
+  // Kept until `setShellMapUnavailable` takes it off: every width asks for the map.
+  root.classList.add(MAP_FIRST_CLASS);
 }
 
 /**
@@ -176,17 +167,6 @@ export function mapCoveredInsets(root: HTMLElement): PageMapInsets | null {
 }
 
 /**
- * Flips the map-first layout on or off without rebuilding the frame.
- *
- * Separate from `renderShell` because the frame may not be rebuilt: `#content` is inside it, and
- * replacing the frame detaches whatever inside it holds focus — the same reason
- * `setShellUpdatedAt` writes in place instead of re-rendering.
- */
-export function setShellMapFirst(root: HTMLElement, on: boolean): void {
-  root.classList.toggle(MAP_FIRST_CLASS, on);
-}
-
-/**
  * The map is not coming: give the content the whole width back and say so once.
  *
  * One entry point for both failure routes — the script never loading and the key rejecting the
@@ -194,10 +174,7 @@ export function setShellMapFirst(root: HTMLElement, on: boolean): void {
  * The region's own canvas is removed with the region, and the map is released by the caller that
  * mounted it; what is left is today's page plus one line at the top of it.
  *
- * Keyed on the region still being there rather than on the layout class, because a failure that
- * lands after the reader has narrowed the window is still a failure: gating on the class dropped it,
- * and the window then widened to a panel with no map and no line saying why. The caller decides
- * *whether* a map was ever asked for — every viewport now requests the page map.
+ * Every viewport requests the page map, so a failure is one at any width.
  */
 export function setShellMapUnavailable(root: HTMLElement): void {
   const region = root.querySelector('.map-shell-map');

@@ -244,6 +244,20 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     return rows, columns
 
 
+def write_queue(path: str, rows: list[dict], columns: list[str]) -> None:
+    """Write beside the queue and rename over it, so a crash cannot truncate it.
+
+    The file is committed and holds every verdict a reviewer has made. Pass the
+    ``columns`` ``load_existing`` returned: they carry the ones a reviewer added.
+    """
+    temp = path + ".tmp"
+    with open(temp, "w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(temp, path)
+
+
 def coordinate_clusters(rows: list[dict]) -> list[tuple[str, list[dict]]]:
     """Group approved rows on identical lat/lng and keep the groups holding ≥2 names.
 
@@ -470,17 +484,7 @@ def main() -> int:
         row["note"] = "; ".join(notes)
         new_rows.append(row)
 
-    # Write beside the target and rename: truncating the committed review queue
-    # in place would destroy approved/rejected decisions if this crashed midway.
-    temp = args.csv + ".tmp"
-    with open(temp, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
-        writer.writeheader()
-        for row in existing_rows:
-            writer.writerow({key: row.get(key, "") for key in columns})
-        for row in new_rows:
-            writer.writerow(row)
-    os.replace(temp, args.csv)
+    write_queue(args.csv, existing_rows + new_rows, columns)
 
     print(f"{args.month}: {len(new_rows)} new pending rows -> {args.csv}")
     print(f"  existing rows updated       : {counts['updated']}")

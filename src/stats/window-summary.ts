@@ -1,4 +1,4 @@
-import { PLACE_KINDS, type Period, type PlaceKind, type PlacesDataset } from '../data/types';
+import { PLACE_KINDS, type Period, type PlaceKind, type PlaceRecord, type PlacesDataset } from '../data/types';
 import { resolvePeriodWindow } from './period';
 import { computePlaceStats } from './place-stats';
 
@@ -15,35 +15,41 @@ export interface WindowSummary {
   visitCount: number;
 }
 
-/** Over whatever `dataset` holds — pass the 업종-narrowed dataset to count under the filter. */
-export function computeWindowSummary(dataset: PlacesDataset, period: Period): WindowSummary {
+/** Every kind is present, even at zero. `all` is the 전체 chip and equals the sum of `byKind`. */
+export interface KindCounts {
+  all: number;
+  byKind: Record<PlaceKind, number>;
+}
+
+/**
+ * Count each visited place before applying the kind filter. Each chip shows what selecting
+ * it would yield. Only the summary and the map follow the current selection, in dataset order.
+ */
+export function computeWindowOverview(
+  dataset: PlacesDataset,
+  period: Period,
+  kind: PlaceKind | null,
+): { summary: WindowSummary; kindCounts: KindCounts; places: PlaceRecord[] } {
   const periodWindow = resolvePeriodWindow(period, dataset.updatedAt);
-  let placeCount = 0;
+  const byKind = Object.fromEntries(PLACE_KINDS.map((key) => [key, 0])) as Record<
+    PlaceKind,
+    number
+  >;
+  const places: PlaceRecord[] = [];
+  let all = 0;
   let visitCount = 0;
   for (const place of dataset.places) {
     const visits = computePlaceStats(place, periodWindow).visitCount;
     if (visits === 0) continue;
-    placeCount += 1;
+    byKind[place.kind] += 1;
+    all += 1;
+    if (kind !== null && place.kind !== kind) continue;
+    places.push(place);
     visitCount += visits;
   }
-  return { placeCount, visitCount };
-}
-
-/**
- * In-window places per kind, every kind present even at zero. Takes the *unfiltered* dataset: a
- * chip states what pressing it would show, which does not depend on the kind currently pressed.
- */
-export function computeKindPlaceCounts(
-  dataset: PlacesDataset,
-  period: Period,
-): Record<PlaceKind, number> {
-  const periodWindow = resolvePeriodWindow(period, dataset.updatedAt);
-  const counts = Object.fromEntries(PLACE_KINDS.map((kind) => [kind, 0])) as Record<
-    PlaceKind,
-    number
-  >;
-  for (const place of dataset.places) {
-    if (computePlaceStats(place, periodWindow).visitCount > 0) counts[place.kind] += 1;
-  }
-  return counts;
+  return {
+    summary: { placeCount: places.length, visitCount },
+    kindCounts: { all, byKind },
+    places,
+  };
 }
