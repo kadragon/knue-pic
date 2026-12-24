@@ -248,6 +248,21 @@ def test_a_cp949_alias_file_exits_2_with_a_message(tmp_path, capsys):
     assert captured.out == ""
 
 
+@pytest.mark.parametrize("value", [["가게"], None])
+def test_an_alias_value_that_is_not_a_string_exits_2(tmp_path, capsys, value):
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text(json.dumps({"가개": "가게", "가계": value}), encoding="utf-8")
+
+    assert gc.report(str(csv_path), str(aliases)) == 2
+    captured = capsys.readouterr()
+    assert str(aliases) in captured.err
+    assert "'가계'" in captured.err
+    assert "'가개'" not in captured.err
+    assert captured.out == ""
+
+
 # --- writing the queue ------------------------------------------------------
 
 

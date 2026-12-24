@@ -386,6 +386,11 @@ def report(csv_path: str, aliases_path: str) -> int:
             print(f"{aliases_path} is not a JSON object — --aliases takes a "
                   '{"spelling": "canonical name"} map', file=sys.stderr)
             return 2
+        unusable = [name for name, target in loaded.items() if not isinstance(target, str)]
+        if unusable:
+            print(f"{aliases_path}: the value of {', '.join(map(repr, unusable))} is not a string —\n"
+                  "each spelling takes one canonical name", file=sys.stderr)
+            return 2
         aliases = loaded
 
     if not clusters:
