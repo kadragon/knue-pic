@@ -4,7 +4,7 @@ import { loadPlacesDataset } from '../data/load';
 import type { Period, PlaceRecord, PlacesDataset } from '../data/types';
 import { computeMonthlyHistogram } from '../stats/histogram';
 import { filterByKind } from '../stats/search';
-import { computeKindPlaceCounts, computeWindowSummary } from '../stats/window-summary';
+import { computeWindowOverview } from '../stats/window-summary';
 import { computePlaceStats } from '../stats/place-stats';
 import { CAMPUS_ORIGIN } from '../stats/distance';
 import { resolvePeriodWindow } from '../stats/period';
@@ -42,19 +42,6 @@ export interface BootstrapOptions {
   load?: () => Promise<PlacesDataset>;
   /** Mounts the page map. Injectable for the same reason the map API is. */
   renderMap?: typeof renderPageMap;
-}
-
-/**
- * The places the page map draws: those with at least one in-window visit under the current filters.
- *
- * The predicate is the one `computeWindowSummary` counts and `rankWindow` filters on
- * (`src/stats/top-places.ts`), so the dots, the summary's N곳 and the list's rows cannot come to
- * name three different sets. It is recomputed here rather than taken from the ranked list because
- * the list ranks itself inside `place-list.ts`, which this module does not own.
- */
-function placesInWindow(dataset: PlacesDataset, period: Period): PlaceRecord[] {
-  const window = resolvePeriodWindow(period, dataset.updatedAt);
-  return dataset.places.filter((place) => computePlaceStats(place, window).visitCount > 0);
 }
 
 /**
@@ -319,26 +306,14 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
      * chip states what pressing it would show. Both are rewritten in place, never rebuilt.
      */
     function refreshCounts(): void {
-      const narrowed = filterByKind(dataset, activeKind);
-      renderSummaryLine(
-        summary,
-        summaryLabel(dataset.updatedAt, computeWindowSummary(narrowed, activePeriod)),
+      const { summary: totals, kindCounts, places } = computeWindowOverview(
+        dataset,
+        activePeriod,
+        activeKind,
       );
-      // 전체 is the sum of the kinds: every place carries exactly one kind.
-      const byKind = computeKindPlaceCounts(dataset, activePeriod);
-      const all = Object.values(byKind).reduce((sum, count) => sum + count, 0);
-      setKindCounts(kinds, { all, byKind });
-      refreshDots(narrowed);
-    }
-
-    /**
-     * The map's marker set, from the same narrowed dataset the summary just counted.
-     *
-     * Called on every filter change and on the first paint, which is also where the map is first
-     * mounted: `mountPageMap` mounts at most once, so on every later call this is only the update.
-     */
-    function refreshDots(narrowed: PlacesDataset): void {
-      dotPlaces = placesInWindow(narrowed, activePeriod);
+      renderSummaryLine(summary, summaryLabel(dataset.updatedAt, totals));
+      setKindCounts(kinds, kindCounts);
+      dotPlaces = places;
       pageMap?.setPlaces(pageMapPlaces());
       mountPageMap();
     }
@@ -348,7 +323,7 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
      *
      * A replacement, never a merge: the list reports the whole visible set every time it pages in or
      * the window changes, and a number left over from a window the reader has left would be a pin
-     * asserting a rank no row prints. `refreshDots` follows, so the labels are on the map by the
+     * asserting a rank no row prints. `refreshCounts` follows, so the labels are on the map by the
      * time the reader sees the list — the map is fire-and-forget, and this is not.
      */
     function onVisibleChange(visible: VisibleRankedPlace[]): void {

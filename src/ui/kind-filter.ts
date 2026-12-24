@@ -1,4 +1,5 @@
 import { PLACE_KINDS, type PlaceKind } from '../data/types';
+import type { KindCounts } from '../stats/window-summary';
 
 /**
  * The page-wide 업종 control: it narrows the ranked list and the search results at once.
@@ -64,12 +65,6 @@ export function markActiveKind(container: HTMLElement, active: KindSelection): v
 /** A chip's count: in-window places of that kind, under the selected period. */
 export function kindCountLabel(count: number): string {
   return `${count}곳`;
-}
-
-/** `all` is the 전체 chip; it equals the sum of `byKind` when both come from one window. */
-export interface KindCounts {
-  all: number;
-  byKind: Record<PlaceKind, number>;
 }
 
 /**
