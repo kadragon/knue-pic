@@ -395,10 +395,11 @@ def report(csv_path: str, aliases_path: str) -> int:
             print(f"{aliases_path} is not a JSON object — --aliases takes a "
                   '{"spelling": "canonical name"} map', file=sys.stderr)
             return 2
-        unusable = [name for name, target in loaded.items() if not isinstance(target, str)]
+        unusable = [name for name, target in loaded.items()
+                    if not isinstance(target, str) or not _join_name(target)]
         if unusable:
-            print(f"{aliases_path}: the value of {', '.join(map(repr, unusable))} is not a string —\n"
-                  "each spelling takes one canonical name", file=sys.stderr)
+            print(f"{aliases_path}: the value of {', '.join(map(repr, unusable))} is not a name —\n"
+                  "each spelling takes one canonical name, as non-empty text", file=sys.stderr)
             return 2
         aliases = {_join_name(name): _join_name(target) for name, target in loaded.items()}
 

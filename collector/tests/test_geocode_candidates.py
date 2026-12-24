@@ -266,8 +266,8 @@ def test_a_cp949_alias_file_exits_2_with_a_message(tmp_path, capsys):
     assert captured.out == ""
 
 
-@pytest.mark.parametrize("value", [["가게"], None])
-def test_an_alias_value_that_is_not_a_string_exits_2(tmp_path, capsys, value):
+@pytest.mark.parametrize("value", [["가게"], None, "", "  "])
+def test_an_alias_value_that_is_not_a_name_exits_2(tmp_path, capsys, value):
     csv_path = tmp_path / "review_candidates.csv"
     _write_csv(csv_path, [_row("가게"), _row("가계")])
     aliases = tmp_path / "aliases.json"
