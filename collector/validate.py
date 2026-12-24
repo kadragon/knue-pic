@@ -300,7 +300,9 @@ def load_approvals(path: Path) -> tuple[dict[str, str], set[str]]:
     """
     try:
         with path.open(encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
+            # strict: the default reader ends an open quote at the end of the file without a word,
+            # and every row after it is lost inside one cell.
+            reader = csv.DictReader(handle, strict=True)
             if reader.fieldnames is None:
                 raise DatasetUnusable(f"{path} is empty — no header row")
             missing = {"status", "canonical_name"} - set(reader.fieldnames)

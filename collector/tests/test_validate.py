@@ -532,6 +532,16 @@ def test_load_approvals_rejects_a_csv_without_the_needed_columns(tmp_path: Path)
     assert "canonical_name" in str(error.value)
 
 
+def test_load_approvals_refuses_an_unclosed_quote(tmp_path: Path) -> None:
+    """The open quote takes in every later row, so the gate would check a shortened queue."""
+    csv_path = tmp_path / "review_candidates.csv"
+    csv_path.write_text(
+        'status,canonical_name,note\napproved,까망염소,"open note\nrejected,다른곳,\n',
+        encoding="utf-8")
+    with pytest.raises(DatasetUnusable):
+        load_approvals(csv_path)
+
+
 # --- the canonical ID map reader ---------------------------------------------------------------
 
 
