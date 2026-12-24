@@ -44,6 +44,7 @@ src/                  # web app; browser-only code
   map/                # loader.ts (script injection), naver-api.ts (hand-written API types),
                       #   place-map.ts (the page map's numbered pins and neutral dots,
                       #   §38 fallback; reusable single-place renderer),
+                      #   camera.ts (where that map looks: framing, campus, focus, what is owed),
                       #   cluster.ts (pure: which dots one `N곳` marker stands in for),
                       #   wheel-zoom.ts (canvas-only wheel normalization and rate limiting)
   ui/                 # views, Korean strings
