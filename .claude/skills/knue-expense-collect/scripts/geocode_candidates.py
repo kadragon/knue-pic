@@ -28,6 +28,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -314,6 +315,14 @@ def write_queue(path: str, rows: list[dict], columns: list[str]) -> None:
     os.replace(temp, path)
 
 
+def _join_name(value: str | None) -> str:
+    """The name as `collector/build_places.py` joins on it: trimmed and in NFC.
+
+    A macOS paste carries decomposed Hangul, which looks the same and compares unequal.
+    """
+    return unicodedata.normalize("NFC", (value or "").strip())
+
+
 def coordinate_clusters(rows: list[dict]) -> list[tuple[str, list[dict]]]:
     """Group approved rows on identical lat/lng and keep the groups holding ≥2 names.
 
@@ -336,7 +345,7 @@ def coordinate_clusters(rows: list[dict]) -> list[tuple[str, list[dict]]]:
     clusters = [
         (key, members)
         for key, members in groups.items()
-        if len({(m.get("canonical_name") or "").strip() for m in members}) > 1
+        if len({_join_name(m.get("canonical_name")) for m in members}) > 1
     ]
     # Loudest first: a cluster's visit total is what decides whether merging it
     # changes the ranking a reader sees.
@@ -391,7 +400,7 @@ def report(csv_path: str, aliases_path: str) -> int:
             print(f"{aliases_path}: the value of {', '.join(map(repr, unusable))} is not a string —\n"
                   "each spelling takes one canonical name", file=sys.stderr)
             return 2
-        aliases = loaded
+        aliases = {_join_name(name): _join_name(target) for name, target in loaded.items()}
 
     if not clusters:
         print(f"No same-coordinate clusters among the approved rows in {csv_path}.")
@@ -407,7 +416,7 @@ def report(csv_path: str, aliases_path: str) -> int:
         return "canonical" if name in targets else "unmapped"
 
     def names_of(members: list[dict]) -> list[str]:
-        return [(m.get("canonical_name") or "").strip() for m in members]
+        return [_join_name(m.get("canonical_name")) for m in members]
 
     # A cluster is settled when its spellings all resolve to ONE canonical name.
     # "Every name is mapped somewhere" is the weaker test and hides a real case:
@@ -438,7 +447,7 @@ def report(csv_path: str, aliases_path: str) -> int:
         label = (head.get("naver_title") or head.get("display_name") or "").strip()
         print(f"  {key}  {label}  ({sum(_visits(m) for m in members)} visits)")
         for member in members:
-            name = (member.get("canonical_name") or "").strip()
+            name = _join_name(member.get("canonical_name"))
             # Padding is deliberately absent — these names are CJK, so it never lines up.
             print(f"      {name} ({_visits(member)} visits) — {state_of(name)}")
         print()

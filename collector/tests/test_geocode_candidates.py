@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import csv
 import json
+import unicodedata
 
 import pytest
 
@@ -94,6 +95,11 @@ def test_one_name_repeated_at_a_coordinate_is_not_a_cluster():
     assert gc.coordinate_clusters([_row("가게"), _row("가게")]) == []
 
 
+def test_one_name_in_composed_and_decomposed_hangul_is_not_a_cluster():
+    # The build compares names in NFC, so it reads both rows as one name.
+    assert gc.coordinate_clusters([_row("가게"), _row(unicodedata.normalize("NFD", "가게"))]) == []
+
+
 def test_pending_and_rejected_rows_never_join_a_cluster():
     rows = [
         _row("가게"),
@@ -150,6 +156,18 @@ def test_a_fully_merged_cluster_is_not_re_proposed(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "nothing to decide" in out
     assert "awaiting a merge decision" not in out
+
+
+@pytest.mark.parametrize(("map_form", "queue_form"), [("NFD", "NFC"), ("NFC", "NFD")])
+def test_a_merge_written_in_the_other_hangul_form_is_not_re_proposed(
+        tmp_path, capsys, map_form, queue_form):
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row(unicodedata.normalize(queue_form, name)) for name in ("가게", "가계")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text(unicodedata.normalize(map_form, '{"가계": "가게"}'), encoding="utf-8")
+
+    assert gc.report(str(csv_path), str(aliases)) == 0
+    assert "nothing to decide" in capsys.readouterr().out
 
 
 def test_a_partly_merged_cluster_still_opens(tmp_path, capsys):
