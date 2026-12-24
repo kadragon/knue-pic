@@ -45,6 +45,39 @@ def _write_csv(path, rows):
             writer.writerow(row)
 
 
+# --- region -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("address", "road_address", "region"), [
+    ("충청북도 청주시 흥덕구 강내면 다락리 산 7", "충청북도 청주시 흥덕구 강내면 태성탑연로 250", "청주"),
+    ("세종특별자치시 어진동 660", "세종특별자치시 도움8로 91", "세종"),
+    ("세종특별자치시 조치원읍 원리 141", "", "세종"),
+    ("충청남도 공주시 신관동 608", "충청남도 공주시 번영1로 85", "공주"),
+    ("대전광역시 유성구 봉명동 536", "대전광역시 유성구 대학로 60", "대전"),
+])
+def test_an_address_in_an_agreed_region_is_in_region(address, road_address, region):
+    item = {"address": address, "roadAddress": road_address}
+    assert gc.region_of(item) == (True, region)
+    assert gc.region_of(item, region) == (True, region)
+
+
+SEJONG_DAERO = {"title": "가게", "address": "서울특별시 중구 태평로1가 84",
+                "roadAddress": "서울특별시 중구 세종대로 136"}
+
+
+def test_a_road_named_after_a_region_is_not_that_region():
+    assert gc.region_of(SEJONG_DAERO) == (False, "")
+    assert gc.region_of(SEJONG_DAERO, "세종") == (False, "")
+
+
+def test_lookup_passes_over_a_venue_on_a_road_named_after_the_region(monkeypatch):
+    in_region = {"title": "가게", "address": "대전광역시 서구 둔산동 1", "roadAddress": ""}
+    hits = {"세종 가게": [SEJONG_DAERO], "대전 가게": [in_region]}
+    monkeypatch.setattr(gc, "search", lambda query, *_: hits.get(query, []))
+
+    assert gc.lookup("가게", "id", "secret") == ([in_region], "대전 가게")
+
+
 # --- coordinate_clusters ----------------------------------------------------
 
 
@@ -199,6 +232,35 @@ def test_an_alias_file_that_is_not_an_object_exits_2(tmp_path, capsys):
 
     assert gc.report(str(csv_path), str(aliases)) == 2
     assert str(aliases) in capsys.readouterr().err
+
+
+def test_a_cp949_alias_file_exits_2_with_a_message(tmp_path, capsys):
+    """A Korean Windows editor saves "ANSI" text as CP949."""
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_bytes('{"가계": "가게"}'.encode("cp949"))
+
+    assert gc.report(str(csv_path), str(aliases)) == 2
+    captured = capsys.readouterr()
+    assert str(aliases) in captured.err
+    assert "UTF-8" in captured.err
+    assert captured.out == ""
+
+
+@pytest.mark.parametrize("value", [["가게"], None])
+def test_an_alias_value_that_is_not_a_string_exits_2(tmp_path, capsys, value):
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text(json.dumps({"가개": "가게", "가계": value}), encoding="utf-8")
+
+    assert gc.report(str(csv_path), str(aliases)) == 2
+    captured = capsys.readouterr()
+    assert str(aliases) in captured.err
+    assert "'가계'" in captured.err
+    assert "'가개'" not in captured.err
+    assert captured.out == ""
 
 
 # --- writing the queue ------------------------------------------------------

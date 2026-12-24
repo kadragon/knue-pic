@@ -174,10 +174,15 @@ def region_of(item: dict, only: str | None = None) -> tuple[bool, str]:
     `only` narrows the test to one region. Accepting any of the four when the
     query named 청주 lets a 대전 shop of the same name win, which is the very
     mislocation the region-qualified query exists to prevent.
+
+    Only the first two words of an address, the province and the city, can name the
+    region: 서울특별시 중구 세종대로 is a road in Seoul, not a place in 세종.
     """
-    text = f"{item.get('address', '')} {item.get('roadAddress', '')}"
+    admin = [word for key in ("address", "roadAddress")
+             for word in (item.get(key) or "").split()[:2]]
     for region in ((only,) if only else REGIONS):
-        if region and region in text:
+        # The whole word must match: 세종특별자치시, 대전광역시 or 청주시, not 세종대로.
+        if any(re.fullmatch(f"{region}(특별자치시|광역시|시)?", word) for word in admin):
             return True, region
     return False, ""
 
@@ -369,6 +374,10 @@ def report(csv_path: str, aliases_path: str) -> int:
         try:
             with open(aliases_path, encoding="utf-8") as fh:
                 loaded = json.load(fh)
+        except UnicodeDecodeError as exc:
+            print(f"{aliases_path} is not UTF-8 text ({exc}) — save the file as UTF-8",
+                  file=sys.stderr)
+            return 2
         except (OSError, json.JSONDecodeError) as exc:
             print(f"{aliases_path} could not be read as JSON ({exc}) — fix it or pass\n"
                   "--aliases with the right path", file=sys.stderr)
@@ -376,6 +385,11 @@ def report(csv_path: str, aliases_path: str) -> int:
         if not isinstance(loaded, dict):
             print(f"{aliases_path} is not a JSON object — --aliases takes a "
                   '{"spelling": "canonical name"} map', file=sys.stderr)
+            return 2
+        unusable = [name for name, target in loaded.items() if not isinstance(target, str)]
+        if unusable:
+            print(f"{aliases_path}: the value of {', '.join(map(repr, unusable))} is not a string —\n"
+                  "each spelling takes one canonical name", file=sys.stderr)
             return 2
         aliases = loaded
 
