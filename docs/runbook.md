@@ -1,8 +1,8 @@
 # Runbook
 
-The web-app commands below are verified against the scaffolded repo. Of the collector commands,
-only `collector.validate` and its test run exist and are verified; `collector.run` and
-`collector.build_places` are still the agreed target, so do not cite those two as fact.
+The web-app commands below are verified against the scaffolded repo. The collector
+commands `collector.build_places` and `collector.validate` exist and are covered by the collector
+tests.
 
 ## Quick Start
 
