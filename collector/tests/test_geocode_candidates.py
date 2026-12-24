@@ -45,6 +45,39 @@ def _write_csv(path, rows):
             writer.writerow(row)
 
 
+# --- region -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("address", "road_address", "region"), [
+    ("충청북도 청주시 흥덕구 강내면 다락리 산 7", "충청북도 청주시 흥덕구 강내면 태성탑연로 250", "청주"),
+    ("세종특별자치시 어진동 660", "세종특별자치시 도움8로 91", "세종"),
+    ("세종특별자치시 조치원읍 원리 141", "", "세종"),
+    ("충청남도 공주시 신관동 608", "충청남도 공주시 번영1로 85", "공주"),
+    ("대전광역시 유성구 봉명동 536", "대전광역시 유성구 대학로 60", "대전"),
+])
+def test_an_address_in_an_agreed_region_is_in_region(address, road_address, region):
+    item = {"address": address, "roadAddress": road_address}
+    assert gc.region_of(item) == (True, region)
+    assert gc.region_of(item, region) == (True, region)
+
+
+SEJONG_DAERO = {"title": "가게", "address": "서울특별시 중구 태평로1가 84",
+                "roadAddress": "서울특별시 중구 세종대로 136"}
+
+
+def test_a_road_named_after_a_region_is_not_that_region():
+    assert gc.region_of(SEJONG_DAERO) == (False, "")
+    assert gc.region_of(SEJONG_DAERO, "세종") == (False, "")
+
+
+def test_lookup_passes_over_a_venue_on_a_road_named_after_the_region(monkeypatch):
+    in_region = {"title": "가게", "address": "대전광역시 서구 둔산동 1", "roadAddress": ""}
+    hits = {"세종 가게": [SEJONG_DAERO], "대전 가게": [in_region]}
+    monkeypatch.setattr(gc, "search", lambda query, *_: hits.get(query, []))
+
+    assert gc.lookup("가게", "id", "secret") == ([in_region], "대전 가게")
+
+
 # --- coordinate_clusters ----------------------------------------------------
 
 

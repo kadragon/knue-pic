@@ -174,10 +174,15 @@ def region_of(item: dict, only: str | None = None) -> tuple[bool, str]:
     `only` narrows the test to one region. Accepting any of the four when the
     query named 청주 lets a 대전 shop of the same name win, which is the very
     mislocation the region-qualified query exists to prevent.
+
+    Only the first two words of an address, the province and the city, can name the
+    region: 서울특별시 중구 세종대로 is a road in Seoul, not a place in 세종.
     """
-    text = f"{item.get('address', '')} {item.get('roadAddress', '')}"
+    admin = [word for key in ("address", "roadAddress")
+             for word in (item.get(key) or "").split()[:2]]
     for region in ((only,) if only else REGIONS):
-        if region and region in text:
+        # The whole word must match: 세종특별자치시, 대전광역시 or 청주시, not 세종대로.
+        if any(re.fullmatch(f"{region}(특별자치시|광역시|시)?", word) for word in admin):
             return True, region
     return False, ""
 
