@@ -88,7 +88,7 @@ describe('renderShell', () => {
 /**
  * The map-first frame: the map is the page and the content is a panel beside it
  * (`docs/design/map-first-layout.md`). The frame owns the layout and the fallback, not the map —
- * `src/ui/bootstrap.ts` mounts into the region and tells this module when the map will not come.
+ * `src/ui/page-map-view.ts` mounts into the region and tells this module when the map will not come.
  */
 describe('renderShell map-first frame', () => {
   function mapRegion(root: HTMLElement): HTMLElement | null {
