@@ -167,6 +167,14 @@ def test_an_unclosed_quote_in_the_queue_is_refused(tmp_path: Path) -> None:
         load_approved(path, {})
 
 
+def test_a_repeated_column_name_in_the_queue_is_refused(tmp_path: Path) -> None:
+    """DictReader keeps the last `status`, so a rejected place would publish on the second one."""
+    path = write_csv(tmp_path / "review_candidates.csv", [row(status="rejected", note="approved")])
+    path.write_bytes(path.read_bytes().replace(b",note\r\n", b",status\r\n", 1))
+    with pytest.raises(DatasetUnusable, match="repeats column.*'status'"):
+        load_approved(path, {})
+
+
 def test_surrounding_whitespace_on_the_status_is_ignored_as_the_gate_ignores_it(
         fixture: Fixture) -> None:
     """`load_approvals` in `collector/validate.py` strips the status before comparing it.

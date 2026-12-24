@@ -542,6 +542,15 @@ def test_load_approvals_refuses_an_unclosed_quote(tmp_path: Path) -> None:
         load_approvals(csv_path)
 
 
+def test_load_approvals_refuses_a_repeated_column_name(tmp_path: Path) -> None:
+    """DictReader keeps the last `status`, so the gate would read a rejected place as approved."""
+    csv_path = tmp_path / "review_candidates.csv"
+    csv_path.write_text(
+        "status,canonical_name,status\nrejected,까망염소,approved\n", encoding="utf-8")
+    with pytest.raises(DatasetUnusable, match="repeats column.*'status'"):
+        load_approvals(csv_path)
+
+
 # --- the canonical ID map reader ---------------------------------------------------------------
 
 

@@ -30,7 +30,6 @@ from __future__ import annotations
 # a newer stdlib name.
 import argparse
 import calendar
-import csv
 import json
 import os
 import sys
@@ -42,7 +41,7 @@ from typing import Any, Iterable
 
 from collector.kinds import derive_kind
 from collector.validate import (DatasetUnusable, as_number, normalize_name, parse_iso_date,
-                                window_floor)
+                                read_queue, window_floor)
 
 # `restaurant_%06d`, assigned once and never reused (`docs/architecture.md` -> Canonical ID).
 ID_FORMAT = "restaurant_%06d"
@@ -186,24 +185,7 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
     *approved* row raises: with no defensible answer to "which row was approved?", publishing
     either is exactly what Golden Principle 2 forbids.
     """
-    try:
-        with path.open(encoding="utf-8-sig", newline="") as handle:
-            # strict: the default reader ends an open quote at the end of the file without a word,
-            # and every row after it is lost inside one cell.
-            reader = csv.DictReader(handle, strict=True)
-            if reader.fieldnames is None:
-                raise DatasetUnusable(f"{path} is empty — no header row")
-            missing = set(REQUIRED_CSV_COLUMNS) - set(reader.fieldnames)
-            if missing:
-                raise DatasetUnusable(
-                    f"{path} is missing column(s): {', '.join(sorted(missing))}")
-            rows = list(reader)
-    except (OSError, UnicodeDecodeError, csv.Error) as cause:
-        # The operator edits this file by hand, and Excel on a Korean Windows box saves CSV as
-        # CP949 — neither a decode failure nor a malformed row inherits from OSError, so without
-        # the wider tuple both escape as a traceback and the exit-2 contract is lost. Same three
-        # causes `load_approvals` in `validate.py` catches.
-        raise DatasetUnusable(f"{path} could not be read: {cause}") from cause
+    rows = read_queue(path, REQUIRED_CSV_COLUMNS)
 
     # Every row's display name, not just the approved ones. The published `name` is this column,
     # and check 11 (`unique-name`) calls one business published twice a defect, so two rows carrying
