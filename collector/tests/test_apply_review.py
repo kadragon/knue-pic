@@ -159,6 +159,23 @@ def test_a_queue_saved_with_a_bom_keeps_every_other_verdict(tmp_path, monkeypatc
     assert list(after[0]) == COLUMNS
 
 
+def test_a_queue_saved_as_cp949_stops_the_run(tmp_path, monkeypatch, capsys):
+    """Excel on a Korean Windows PC saves plain "CSV" as CP949."""
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("까망염소"), _row("봉땅", status="approved")])
+    path.write_bytes(path.read_bytes().decode("utf-8").encode("cp949"))
+    before = path.read_bytes()
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run(monkeypatch, path, "--approve", "까망염소")
+
+    assert excinfo.value.code == 2
+    err = capsys.readouterr().err
+    assert str(path) in err
+    assert "CSV UTF-8" in err
+    assert path.read_bytes() == before
+
+
 def test_a_row_with_more_cells_than_the_header_stops_the_run(tmp_path, monkeypatch, capsys):
     """An unquoted comma in a note: rewriting the file would cut the note off there."""
     path = tmp_path / "queue.csv"

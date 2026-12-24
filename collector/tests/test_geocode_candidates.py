@@ -161,6 +161,23 @@ def test_a_directory_passed_as_the_csv_exits_2_with_a_message(tmp_path, capsys):
     assert str(target) in err
 
 
+def test_a_cp949_queue_exits_2_with_a_message(tmp_path, capsys):
+    """Excel on a Korean Windows PC saves plain "CSV" as CP949."""
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("까망염소")])
+    path.write_bytes(path.read_bytes().decode("utf-8").encode("cp949"))
+    before = path.read_bytes()
+
+    with pytest.raises(SystemExit) as excinfo:
+        gc.report(str(path), str(tmp_path / "absent.json"))
+
+    assert excinfo.value.code == 2
+    err = capsys.readouterr().err
+    assert str(path) in err
+    assert "CSV UTF-8" in err
+    assert path.read_bytes() == before
+
+
 def test_a_malformed_alias_file_exits_2_with_a_message(tmp_path, capsys):
     csv_path = tmp_path / "review_candidates.csv"
     _write_csv(csv_path, [_row("가게"), _row("가계")])

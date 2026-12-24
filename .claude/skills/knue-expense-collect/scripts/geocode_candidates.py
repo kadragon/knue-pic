@@ -242,6 +242,8 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     So does a quote that is never closed, which would read every later row as part of
     one cell. So does a header that lacks one of FIELDS: a misspelled ``status`` would
     pass for a reviewer's column, and the rewrite would add an empty one beside it.
+    So does a file that is not UTF-8: Excel on a Korean Windows PC saves plain "CSV"
+    as CP949.
     """
     if not os.path.exists(path):
         return [], list(FIELDS)
@@ -265,6 +267,10 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
         except csv.Error as exc:
             print(f"{path}: the row after line {read_to} is not valid CSV ({exc}) — look for a\n"
                   "double quote that is never closed. The file was left as it is.", file=sys.stderr)
+            raise SystemExit(2) from exc
+        except UnicodeDecodeError as exc:
+            print(f"{path} is not UTF-8 text ({exc}) — in Excel, save the file as\n"
+                  "\"CSV UTF-8\". The file was left as it is.", file=sys.stderr)
             raise SystemExit(2) from exc
     repeated = sorted({name for name in found if found.count(name) > 1})
     if repeated:
