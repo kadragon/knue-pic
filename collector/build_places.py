@@ -188,7 +188,9 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
     """
     try:
         with path.open(encoding="utf-8-sig", newline="") as handle:
-            reader = csv.DictReader(handle)
+            # strict: the default reader ends an open quote at the end of the file without a word,
+            # and every row after it is lost inside one cell.
+            reader = csv.DictReader(handle, strict=True)
             if reader.fieldnames is None:
                 raise DatasetUnusable(f"{path} is empty — no header row")
             missing = set(REQUIRED_CSV_COLUMNS) - set(reader.fieldnames)

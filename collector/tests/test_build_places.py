@@ -25,12 +25,13 @@ from collector.build_places import (
     EXIT_OK,
     EXIT_UNUSABLE,
     UNCLASSIFIED_CATEGORY,
+    load_approved,
     load_id_map,
     main,
     naver_search_url,
     next_index,
 )
-from collector.validate import naver_url_or_none, window_floor
+from collector.validate import DatasetUnusable, naver_url_or_none, window_floor
 from collector.validate import main as validate_main
 
 UPDATED_AT = date(2026, 7, 31)  # the fixture's newest month ends here, so the flag may name it
@@ -155,6 +156,15 @@ def test_only_exactly_approved_rows_publish(fixture: Fixture, status: str) -> No
     write_csv(fixture.candidates, [row(status=status)])
     assert fixture.run() == EXIT_OK
     assert fixture.places() == []
+
+
+def test_an_unclosed_quote_in_the_queue_is_refused(tmp_path: Path) -> None:
+    """The open quote takes in every later row, so those approved places would vanish unreported."""
+    path = write_csv(tmp_path / "review_candidates.csv", [
+        row(note="open note"), row(canonical_name="만리장성", display_name="만리장성")])
+    path.write_bytes(path.read_bytes().replace(b"open note", b'"open note'))
+    with pytest.raises(DatasetUnusable):
+        load_approved(path, {})
 
 
 def test_surrounding_whitespace_on_the_status_is_ignored_as_the_gate_ignores_it(
