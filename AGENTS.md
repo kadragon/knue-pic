@@ -13,7 +13,7 @@ KNUE staff used most, from the university's public expense disclosures. It reads
 | `docs/conventions.md` | Before writing UI strings, stat logic, tests, commits, or branches |
 | `docs/workflows.md` | When starting any implementation cycle |
 | `docs/eval-criteria.md` | When writing a Sprint Contract or grading a finished feature |
-| `docs/design/map-first-layout.md` | Before any Map-first ticket in `backlog.md` — layout, marker encoding, panel detail, `#place=` hash |
+| `docs/design/map-first-layout.md` | Before any Map-first issue (label `task-queue`) — layout, marker encoding, panel detail, `#place=` hash |
 | `docs/design/deferred-scope.md` | Before adding aggregates to `places.json`, or distance-from-me / favourites / heatmap |
 | `docs/harness-log.md` | Before changing a harness asset — skill, rule, hook; append the change row there |
 
@@ -41,7 +41,7 @@ Invariants. A violation is a defect, not a style opinion.
 Inline is the default. This repo has **no agent roles and no orchestrator** — the built-in
 `Explore` / `general-purpose` subagents cover ad-hoc fan-out. Delegate only under the authorization
 and gating rules in the operator's global `~/.claude/CLAUDE.md`; nothing here widens them. Roles and
-their routing table arrive later via `dev:harness-curate`, on transcript evidence — not before.
+their routing table arrive later via `harness-curate`, on transcript evidence — not before.
 
 <!-- harness:verbatim — mandated block, exempt from the non-inferability filter. Do not trim or paraphrase. -->
 ## Token Economy

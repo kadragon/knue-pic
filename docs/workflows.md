@@ -8,12 +8,12 @@ inline in the main thread — the discipline is the point, not the delegation.
 **Step 0: Branch.** `git checkout -b <type>/<slug>` before the first edit. Never `main`.
 
 **Step 1: Scope check.** Read the modules you are about to change. No delegation table exists yet;
-when `dev:harness-curate` adds roles, its `docs/delegation.md` becomes this step's authority.
+when `harness-curate` adds roles, its `docs/delegation.md` becomes this step's authority.
 
 **Step 2: Sprint Contract.** Before writing code, write what "done" means in testable terms —
 template in `docs/eval-criteria.md`. A bug fix names the test that fails before and passes after.
 The contract lives in `tasks.md` for the duration of the sprint and is deleted at close; anything
-that must outlive the sprint goes to `backlog.md`.
+that must outlive the sprint becomes a GitHub issue labelled `task-queue`.
 
 **Step 3: Implement.** Smallest change that satisfies the contract. Stat logic goes in `src/stats/`
 with tests; UI strings pass the framing-vocabulary rules in `docs/conventions.md`.
@@ -24,12 +24,11 @@ script blocked.
 
 **Step 5: Feature evaluation.** Grade against `docs/eval-criteria.md` before calling it done.
 
-`backlog.md` item format:
+Queue issue body format (the feature name is the issue title):
 
 ```markdown
-## Feature Name
-> Goal: what and why.
-> Done-when: concrete acceptance criteria, agreed BEFORE coding.
+Goal: what and why.
+Done-when: concrete acceptance criteria, agreed BEFORE coding.
 
 - [ ] Simplest case
 - [ ] Next case builds on it
@@ -55,13 +54,13 @@ Never skip 6 or 9 — they are the only two steps that stop bad data from going 
 
 ## `draft` — Documentation
 
-Update `docs/` only, grounded in current code. If a doc reveals a missing constraint, add a
-`backlog.md` item rather than fixing production code here.
+Update `docs/` only, grounded in current code. If a doc reveals a missing constraint, file a
+`task-queue` issue rather than fixing production code here.
 
 ## `constrain` — Add a Guard
 
 Write the test/lint rule/validator check first, run it, and if existing code violates it, file the
-remediation in `backlog.md` instead of fixing it in the same change. Update the owning doc.
+remediation as a `task-queue` issue instead of fixing it in the same change. Update the owning doc.
 
 ## `explore` — Research
 
@@ -72,8 +71,8 @@ if approved.
 
 | Primary | Permitted |
 |---------|-----------|
-| `code` | Append `[doc]` / `[constraint]` items to `backlog.md`; update the doc a change invalidates |
-| `draft` | Append a `backlog.md` item |
+| `code` | File `[doc]` / `[constraint]` issues labelled `task-queue`; update the doc a change invalidates |
+| `draft` | File a `task-queue` issue |
 
 Not permitted: production code changes during `draft`.
 

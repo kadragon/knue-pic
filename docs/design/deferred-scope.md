@@ -1,11 +1,12 @@
 # Deferred Scope: Monthly Aggregates and the PRD §44 V2 Candidates
 
-Decision record for the two `backlog.md` → Someday items, written 2026-09-11. Aggregates, distance-from-me and heatmap remain unbuilt; personal favourites shipped in October 2026.
+Decision record for the two items then under `backlog.md` → Someday, written 2026-09-11 (that file
+was replaced by GitHub issues in #91). Aggregates, distance-from-me and heatmap remain unbuilt; personal favourites shipped in October 2026.
 This file says why, what would reopen each, and which test holds the line in the meantime.
 
 **Source limits.** The PRD is cited throughout the repo by section number but is not committed, so
 §44's own wording and acceptance criteria were not readable for this decision. What was read: the
-backlog lines, `docs/architecture.md`, `docs/conventions.md`, `AGENTS.md`, and the committed
+then-current `backlog.md` lines, `docs/architecture.md`, `docs/conventions.md`, `AGENTS.md`, and the committed
 dataset. A decision below that turns out to contradict §44 is reopened by §44, not defended.
 
 ## 1. Precomputed monthly aggregates — not warranted
