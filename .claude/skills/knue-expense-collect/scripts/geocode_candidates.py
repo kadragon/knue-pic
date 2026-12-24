@@ -235,20 +235,37 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     alone would silently delete any column they added.
 
     A row with more cells than the header exits 2: the extra cells have no column
-    to be written back to, so a rewrite would drop them.
+    to be written back to, so a rewrite would drop them. A header that repeats a
+    column name exits 2 as well: DictReader keeps only the last of the two.
+    So does a quote that is never closed, which would read every later row as part of
+    one cell.
     """
     if not os.path.exists(path):
         return [], list(FIELDS)
     # Excel's "CSV UTF-8" starts with a BOM, which plain utf-8 leaves glued to the first
     # column name — `status` would read as a reviewer's column and every verdict as blank.
     with open(path, encoding="utf-8-sig", newline="") as fh:
-        reader = csv.DictReader(fh)
+        # strict: the default reader ends an open quote at the end of the file without a word.
+        reader = csv.DictReader(fh, strict=True)
         rows, overlong = [], []
-        for row in reader:
-            rows.append(row)
-            if None in row:  # where DictReader puts the cells past the header
-                overlong.append(str(reader.line_num))
-        found = list(reader.fieldnames or [])
+        read_to = 0  # last line of the last complete row; line_num runs on past a bad one
+        try:
+            found = list(reader.fieldnames or [])
+            read_to = reader.line_num
+            for row in reader:
+                read_to = reader.line_num
+                rows.append(row)
+                if None in row:  # where DictReader puts the cells past the header
+                    overlong.append(str(read_to))
+        except csv.Error as exc:
+            print(f"{path}: the row after line {read_to} is not valid CSV ({exc}) — look for a\n"
+                  "double quote that is never closed. The file was left as it is.", file=sys.stderr)
+            raise SystemExit(2) from exc
+    repeated = sorted({name for name in found if found.count(name) > 1})
+    if repeated:
+        print(f"{path} header repeats {', '.join(map(repr, repeated))} — give each column its own\n"
+              "name. The file was left as it is.", file=sys.stderr)
+        raise SystemExit(2)
     if overlong:
         print(f"{path} line {', '.join(overlong)}: more cells than the header — quote the text\n"
               "that holds a comma. The file was left as it is.", file=sys.stderr)
