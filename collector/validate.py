@@ -283,6 +283,50 @@ def load_dataset(path: Path) -> dict[str, Any]:
     return parsed
 
 
+def read_queue(path: Path, required: Iterable[str]) -> list[dict[str, Any]]:
+    """The review queue's rows, for the build and the gate alike.
+
+    One reader, so the two cannot disagree about what the file says. It refuses a damaged queue
+    outright: reading on would have the gate approve whatever the build misread. ``required``
+    names the columns the caller uses.
+    """
+    try:
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            # strict: the default reader ends an open quote at the end of the file without a word,
+            # and every row after it is lost inside one cell.
+            reader = csv.DictReader(handle, strict=True)
+            if reader.fieldnames is None:
+                raise DatasetUnusable(f"{path} is empty — no header row")
+            header = list(reader.fieldnames)
+            # DictReader keeps the last of two same-named columns, so a second `status` would
+            # override the verdict in the first and could publish a rejected place.
+            repeated = sorted({name for name in header if header.count(name) > 1})
+            if repeated:
+                raise DatasetUnusable(
+                    f"{path} header repeats column(s): {', '.join(map(repr, repeated))}")
+            missing = set(required) - set(header)
+            if missing:
+                raise DatasetUnusable(
+                    f"{path} is missing required column(s): {', '.join(sorted(missing))}")
+            rows, overlong = [], []
+            for row in reader:
+                rows.append(row)
+                if None in row:  # where DictReader puts the cells past the header
+                    overlong.append(str(reader.line_num))
+            # One stray comma shifts every later cell right, so `status` reads as blank and an
+            # approved place drops out of the build unreported.
+            if overlong:
+                raise DatasetUnusable(
+                    f"{path} line {', '.join(overlong)}: more cells than the header — remove the "
+                    "stray comma, or quote the text that holds it")
+            return rows
+    except (OSError, UnicodeDecodeError, csv.Error) as cause:
+        # The operator edits this file by hand, and Excel on a Korean Windows box saves CSV as
+        # CP949. Neither a decode failure nor a malformed row inherits from OSError, so both are
+        # named: a queue that cannot be read is a broken run (exit 2), not a data defect (exit 1).
+        raise DatasetUnusable(f"{path} could not be read: {cause}") from cause
+
+
 def load_approvals(path: Path) -> tuple[dict[str, str], set[str]]:
     """Map ``canonical_name`` -> ``status`` from the review queue, plus the ambiguous names.
 
@@ -298,23 +342,7 @@ def load_approvals(path: Path) -> tuple[dict[str, str], set[str]]:
     A name appearing on two rows is returned in the second value rather than resolved: with two
     rows there is no defensible answer to "was this one approved?", so check 9 reports it.
     """
-    try:
-        with path.open(encoding="utf-8-sig", newline="") as handle:
-            # strict: the default reader ends an open quote at the end of the file without a word,
-            # and every row after it is lost inside one cell.
-            reader = csv.DictReader(handle, strict=True)
-            if reader.fieldnames is None:
-                raise DatasetUnusable(f"{path} is empty — no header row")
-            missing = {"status", "canonical_name"} - set(reader.fieldnames)
-            if missing:
-                raise DatasetUnusable(
-                    f"{path} is missing required column(s): {', '.join(sorted(missing))}"
-                )
-            rows = list(reader)
-    except (OSError, UnicodeDecodeError, csv.Error) as cause:
-        # The operator edits this file by hand, and Excel on a Korean Windows box saves CSV as
-        # CP949 — a decode failure here is a broken run (exit 2), not a data defect (exit 1).
-        raise DatasetUnusable(f"{path} could not be read: {cause}") from cause
+    rows = read_queue(path, ("status", "canonical_name"))
 
     approvals: dict[str, str] = {}
     duplicates: set[str] = set()
