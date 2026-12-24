@@ -47,7 +47,8 @@ The repo's defining operational cycle (PRD §31). Commands in `docs/runbook.md` 
 6. **Human approval pass.** Set each pending row to `approved` or `rejected`.
 7. Build `data/places.json` from approved rows only; trim to the rolling window.
 8. Run the validator (PRD §32). Non-zero exit → stop; do not publish.
-9. `npm run preview` and look at the result.
+9. `npm run build`, then `npm run preview`, and look at the result. Preview serves `dist/`, so without
+   the build you would be looking at the previous dataset.
 10. Commit on a `data/YYYY-MM` branch, PR, merge. Merging publishes.
 
 Never skip 6 or 9 — they are the only two steps that stop bad data from going public.
