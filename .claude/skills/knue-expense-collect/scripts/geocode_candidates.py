@@ -374,6 +374,10 @@ def report(csv_path: str, aliases_path: str) -> int:
         try:
             with open(aliases_path, encoding="utf-8") as fh:
                 loaded = json.load(fh)
+        except UnicodeDecodeError as exc:
+            print(f"{aliases_path} is not UTF-8 text ({exc}) — save the file as UTF-8",
+                  file=sys.stderr)
+            return 2
         except (OSError, json.JSONDecodeError) as exc:
             print(f"{aliases_path} could not be read as JSON ({exc}) — fix it or pass\n"
                   "--aliases with the right path", file=sys.stderr)

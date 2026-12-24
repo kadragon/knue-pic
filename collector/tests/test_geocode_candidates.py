@@ -234,6 +234,20 @@ def test_an_alias_file_that_is_not_an_object_exits_2(tmp_path, capsys):
     assert str(aliases) in capsys.readouterr().err
 
 
+def test_a_cp949_alias_file_exits_2_with_a_message(tmp_path, capsys):
+    """A Korean Windows editor saves "ANSI" text as CP949."""
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_bytes('{"가계": "가게"}'.encode("cp949"))
+
+    assert gc.report(str(csv_path), str(aliases)) == 2
+    captured = capsys.readouterr()
+    assert str(aliases) in captured.err
+    assert "UTF-8" in captured.err
+    assert captured.out == ""
+
+
 # --- writing the queue ------------------------------------------------------
 
 
