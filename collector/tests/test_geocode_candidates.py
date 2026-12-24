@@ -180,3 +180,37 @@ def test_an_alias_file_that_is_not_an_object_exits_2(tmp_path, capsys):
 
     assert gc.report(str(csv_path), str(aliases)) == 2
     assert str(aliases) in capsys.readouterr().err
+
+
+# --- writing the queue ------------------------------------------------------
+
+
+def test_a_month_run_appends_pending_rows_and_keeps_the_reviewers_work(tmp_path, monkeypatch):
+    # The queue holds every human verdict, so the whole file is compared, not a few fields.
+    queue = tmp_path / "queue.csv"
+    header = ",".join([*gc.FIELDS, "memo"])
+    blanks = "," * (len(gc.FIELDS) - 6)
+    queue.write_text(
+        f"{header}\r\napproved,가게,가게,가게,2026-06,3{blanks},단골\r\n",
+        encoding="utf-8", newline="")
+    month = tmp_path / "out" / "2026-07"
+    month.mkdir(parents=True)
+    (month / "normalized_places.json").write_text(json.dumps({"places": [
+        {"canonicalName": "가게", "displayName": "가게", "rawNames": ["가게"],
+         "visits": 2, "addresses": []},
+        {"canonicalName": "새집", "displayName": "새 집", "rawNames": ["새 집", "새집"],
+         "visits": 1, "addresses": ["청주시 강내면"]},
+    ]}), encoding="utf-8")
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(gc, "lookup", lambda name, *_: ([], name))
+    monkeypatch.setattr("sys.argv", ["geocode_candidates.py", "--month", "2026-07",
+                                     "--out-dir", str(tmp_path / "out"), "--csv", str(queue)])
+
+    assert gc.main() == 0
+
+    assert queue.read_bytes().decode("utf-8") == (
+        f"{header}\r\n"
+        f"approved,가게,가게,가게,2026-06;2026-07,5{blanks},단골\r\n"
+        "pending,새집,새 집,새 집 | 새집,2026-07,1,,,,,,,0,,,새집,"
+        "no geocoding hit; disclosed 소재지: 청주시 강내면,\r\n")
+    assert list(tmp_path.glob("*.tmp")) == []
