@@ -236,7 +236,9 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     """
     if not os.path.exists(path):
         return [], list(FIELDS)
-    with open(path, encoding="utf-8", newline="") as fh:
+    # Excel's "CSV UTF-8" starts with a BOM, which plain utf-8 leaves glued to the first
+    # column name — `status` would read as a reviewer's column and every verdict as blank.
+    with open(path, encoding="utf-8-sig", newline="") as fh:
         reader = csv.DictReader(fh)
         rows = list(reader)
         found = list(reader.fieldnames or [])

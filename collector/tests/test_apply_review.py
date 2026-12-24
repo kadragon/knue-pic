@@ -144,3 +144,16 @@ def test_already_carrying_the_verdict_leaves_the_file_alone(tmp_path, monkeypatc
     assert _run(monkeypatch, path, "--approve", "까망염소") == 0
 
     assert path.read_bytes() == before
+
+
+def test_a_queue_saved_with_a_bom_keeps_every_other_verdict(tmp_path, monkeypatch):
+    """Excel's "CSV UTF-8" adds a BOM, which must not turn ``status`` into an unknown column."""
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("오송송파스타", status="approved"), _row("까망염소")])
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+
+    assert _run(monkeypatch, path, "--approve", "까망염소") == 0
+
+    after = _read_csv(path)
+    assert [row["status"] for row in after] == ["approved", "approved"]
+    assert list(after[0]) == COLUMNS
