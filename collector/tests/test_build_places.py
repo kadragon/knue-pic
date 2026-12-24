@@ -195,6 +195,24 @@ def test_a_queue_row_with_fewer_cells_than_the_header_is_refused(tmp_path: Path)
         load_approved(path, {})
 
 
+def test_a_queue_error_names_the_file_line_after_a_blank_line(tmp_path: Path) -> None:
+    """Counting rows instead of lines would send the operator to the blank line 2."""
+    path = write_csv(tmp_path / "review_candidates.csv", [row(address="", road_address="")])
+    path.write_bytes(path.read_bytes().replace(b"\r\n", b"\r\n\r\n", 1))
+    with pytest.raises(DatasetUnusable, match="line 3: .* has no address"):
+        load_approved(path, {})
+
+
+def test_a_queue_error_names_file_lines_after_a_line_break_in_a_cell(tmp_path: Path) -> None:
+    """The first row ends on line 3, so the pair sharing a name is on lines 4 and 5, not 3 and 4."""
+    path = write_csv(tmp_path / "review_candidates.csv", [
+        row(note="first\nsecond"),
+        row(canonical_name="만리장성", display_name="만리장성"),
+        row(canonical_name="만리장성", display_name="만리장성 2호")])
+    with pytest.raises(DatasetUnusable, match=r"line 4: .*also line 5"):
+        load_approved(path, {})
+
+
 def test_surrounding_whitespace_on_the_status_is_ignored_as_the_gate_ignores_it(
         fixture: Fixture) -> None:
     """`load_approvals` in `collector/validate.py` strips the status before comparing it.
