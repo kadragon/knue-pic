@@ -193,7 +193,7 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
     # pending row is one operator edit away from being approved into that collision.
     display_rows: dict[str, list[int]] = {}
     canonical_rows: dict[str, list[int]] = {}
-    for number, row in enumerate(rows, start=2):  # header is line 1
+    for number, row in rows:
         name = normalize_name(row.get("display_name"))
         if name is not None:
             display_rows.setdefault(name, []).append(number)
@@ -207,7 +207,7 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
             canonical_rows.setdefault(canonical, []).append(number)
 
     approved: dict[str, Approved] = {}
-    for number, row in enumerate(rows, start=2):
+    for number, row in rows:
         if text(row.get("status")) != APPROVED:
             continue
         canonical = normalize_name(row.get("canonical_name")) or ""

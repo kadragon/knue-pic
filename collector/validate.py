@@ -283,12 +283,15 @@ def load_dataset(path: Path) -> dict[str, Any]:
     return parsed
 
 
-def read_queue(path: Path, required: Iterable[str]) -> list[dict[str, Any]]:
-    """The review queue's rows, for the build and the gate alike.
+def read_queue(path: Path, required: Iterable[str]) -> list[tuple[int, dict[str, Any]]]:
+    """The review queue's rows, each with its line in the file, for the build and the gate alike.
 
     One reader, so the two cannot disagree about what the file says. It refuses a damaged queue
     outright: reading on would have the gate approve whatever the build misread. ``required``
     names the columns the caller uses.
+
+    The line is where the row ends. Counting rows would drift from it after a blank line or a
+    line break inside a cell, and send the operator to the wrong row.
     """
     try:
         with path.open(encoding="utf-8-sig", newline="") as handle:
@@ -308,17 +311,24 @@ def read_queue(path: Path, required: Iterable[str]) -> list[dict[str, Any]]:
             if missing:
                 raise DatasetUnusable(
                     f"{path} is missing required column(s): {', '.join(sorted(missing))}")
-            rows, overlong = [], []
+            rows, overlong, short = [], [], []
             for row in reader:
-                rows.append(row)
+                rows.append((reader.line_num, row))
                 if None in row:  # where DictReader puts the cells past the header
                     overlong.append(str(reader.line_num))
+                elif None in row.values():  # what DictReader fills a missing cell with
+                    short.append(str(reader.line_num))
             # One stray comma shifts every later cell right, so `status` reads as blank and an
             # approved place drops out of the build unreported.
             if overlong:
                 raise DatasetUnusable(
                     f"{path} line {', '.join(overlong)}: more cells than the header — remove the "
                     "stray comma, or quote the text that holds it")
+            # The mirror case: a deleted cell shifts every later one left, with the same loss.
+            if short:
+                raise DatasetUnusable(
+                    f"{path} line {', '.join(short)}: fewer cells than the header — put back the "
+                    "missing cell, or the comma that stands for an empty one")
             return rows
     except (OSError, UnicodeDecodeError, csv.Error) as cause:
         # The operator edits this file by hand, and Excel on a Korean Windows box saves CSV as
@@ -346,7 +356,7 @@ def load_approvals(path: Path) -> tuple[dict[str, str], set[str]]:
 
     approvals: dict[str, str] = {}
     duplicates: set[str] = set()
-    for row in rows:
+    for _, row in rows:
         name = normalize_name(row.get("canonical_name"))
         if name is None:
             continue

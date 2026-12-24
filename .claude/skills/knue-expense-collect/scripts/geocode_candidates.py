@@ -235,7 +235,9 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     alone would silently delete any column they added.
 
     A row with more cells than the header exits 2: the extra cells have no column
-    to be written back to, so a rewrite would drop them. A header that repeats a
+    to be written back to, so a rewrite would drop them. A row with fewer cells exits
+    2 too: a deleted cell shifts the later ones left, and a rewrite would pad the row
+    to full width and hide that from every later reader. A header that repeats a
     column name exits 2 as well: DictReader keeps only the last of the two.
     So does a quote that is never closed, which would read every later row as part of
     one cell. So does a header that lacks one of FIELDS: a misspelled ``status`` would
@@ -248,7 +250,7 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     with open(path, encoding="utf-8-sig", newline="") as fh:
         # strict: the default reader ends an open quote at the end of the file without a word.
         reader = csv.DictReader(fh, strict=True)
-        rows, overlong = [], []
+        rows, overlong, short = [], [], []
         read_to = 0  # last line of the last complete row; line_num runs on past a bad one
         try:
             found = list(reader.fieldnames or [])
@@ -258,6 +260,8 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
                 rows.append(row)
                 if None in row:  # where DictReader puts the cells past the header
                     overlong.append(str(read_to))
+                elif None in row.values():  # what DictReader fills a missing cell with
+                    short.append(str(read_to))
         except csv.Error as exc:
             print(f"{path}: the row after line {read_to} is not valid CSV ({exc}) — look for a\n"
                   "double quote that is never closed. The file was left as it is.", file=sys.stderr)
@@ -275,6 +279,11 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     if overlong:
         print(f"{path} line {', '.join(overlong)}: more cells than the header — quote the text\n"
               "that holds a comma. The file was left as it is.", file=sys.stderr)
+        raise SystemExit(2)
+    if short:
+        print(f"{path} line {', '.join(short)}: fewer cells than the header — put back the missing\n"
+              "cell, or the comma that stands for an empty one. The file was left as it is.",
+              file=sys.stderr)
         raise SystemExit(2)
     columns = list(FIELDS) + [name for name in found if name not in FIELDS]
     return rows, columns

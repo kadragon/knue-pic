@@ -174,6 +174,21 @@ def test_a_row_with_more_cells_than_the_header_stops_the_run(tmp_path, monkeypat
     assert path.read_bytes() == before
 
 
+def test_a_row_with_fewer_cells_than_the_header_stops_the_run(tmp_path, monkeypatch, capsys):
+    """A rewrite would pad the shifted row to full width, and no later reader could tell."""
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("까망염소"), _row("봉땅", status="approved")])
+    path.write_bytes(path.read_bytes().replace("approved,봉땅".encode(), "봉땅".encode(), 1))
+    before = path.read_bytes()
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run(monkeypatch, path, "--approve", "까망염소")
+
+    assert excinfo.value.code == 2
+    assert "line 3: fewer cells" in capsys.readouterr().err
+    assert path.read_bytes() == before
+
+
 def test_a_repeated_column_name_stops_the_run(tmp_path, monkeypatch, capsys):
     """DictReader keeps the last of two same-named columns, so a rewrite would drop the first."""
     path = tmp_path / "queue.csv"
