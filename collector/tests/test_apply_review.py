@@ -172,3 +172,20 @@ def test_a_row_with_more_cells_than_the_header_stops_the_run(tmp_path, monkeypat
     assert excinfo.value.code == 2
     assert "line 3" in capsys.readouterr().err
     assert path.read_bytes() == before
+
+
+def test_a_repeated_column_name_stops_the_run(tmp_path, monkeypatch, capsys):
+    """DictReader keeps the last of two same-named columns, so a rewrite would drop the first."""
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("까망염소"), _row("봉땅", note="first", second="second")],
+               columns=COLUMNS + ["second"])
+    path.write_bytes(path.read_bytes().replace(b"note,second\r\n", b"note,note\r\n"))
+    before = path.read_bytes()
+    assert b"note,note\r\n" in before
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run(monkeypatch, path, "--approve", "까망염소")
+
+    assert excinfo.value.code == 2
+    assert "'note'" in capsys.readouterr().err
+    assert path.read_bytes() == before

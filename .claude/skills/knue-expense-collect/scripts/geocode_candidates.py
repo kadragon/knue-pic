@@ -235,7 +235,8 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     alone would silently delete any column they added.
 
     A row with more cells than the header exits 2: the extra cells have no column
-    to be written back to, so a rewrite would drop them.
+    to be written back to, so a rewrite would drop them. A header that repeats a
+    column name exits 2 as well: DictReader keeps only the last of the two.
     """
     if not os.path.exists(path):
         return [], list(FIELDS)
@@ -249,6 +250,11 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
             if None in row:  # where DictReader puts the cells past the header
                 overlong.append(str(reader.line_num))
         found = list(reader.fieldnames or [])
+    repeated = sorted({name for name in found if found.count(name) > 1})
+    if repeated:
+        print(f"{path} header repeats {', '.join(map(repr, repeated))} — give each column its own\n"
+              "name. The file was left as it is.", file=sys.stderr)
+        raise SystemExit(2)
     if overlong:
         print(f"{path} line {', '.join(overlong)}: more cells than the header — quote the text\n"
               "that holds a comma. The file was left as it is.", file=sys.stderr)
