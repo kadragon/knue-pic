@@ -209,3 +209,22 @@ def test_an_unclosed_quote_stops_the_run(tmp_path, monkeypatch, capsys):
     assert excinfo.value.code == 2
     assert "after line 2" in capsys.readouterr().err
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("column", ["status", "canonical_name", "months"])
+def test_a_missing_or_misspelled_column_stops_the_run(tmp_path, monkeypatch, capsys, column):
+    """A misspelled header reads as a reviewer's column, so a rewrite would blank the real one."""
+    path = tmp_path / "queue.csv"
+    misspelled = [f"{name} " if name == column else name for name in COLUMNS]
+    _write_csv(path, [_row("오송송파스타", status="approved"), _row("까망염소")])
+    path.write_bytes(path.read_bytes().replace(
+        ",".join(COLUMNS).encode(), ",".join(misspelled).encode(), 1))
+    before = path.read_bytes()
+    assert f"{column} ,".encode() in before
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run(monkeypatch, path, "--approve", "까망염소")
+
+    assert excinfo.value.code == 2
+    assert f"no column named {column!r}" in capsys.readouterr().err
+    assert path.read_bytes() == before

@@ -238,7 +238,8 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     to be written back to, so a rewrite would drop them. A header that repeats a
     column name exits 2 as well: DictReader keeps only the last of the two.
     So does a quote that is never closed, which would read every later row as part of
-    one cell.
+    one cell. So does a header that lacks one of FIELDS: a misspelled ``status`` would
+    pass for a reviewer's column, and the rewrite would add an empty one beside it.
     """
     if not os.path.exists(path):
         return [], list(FIELDS)
@@ -265,6 +266,11 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     if repeated:
         print(f"{path} header repeats {', '.join(map(repr, repeated))} — give each column its own\n"
               "name. The file was left as it is.", file=sys.stderr)
+        raise SystemExit(2)
+    missing = [name for name in FIELDS if name not in found]
+    if missing:
+        print(f"{path} has no column named {', '.join(map(repr, missing))} — check the header for a\n"
+              "misspelling or an extra space. The file was left as it is.", file=sys.stderr)
         raise SystemExit(2)
     if overlong:
         print(f"{path} line {', '.join(overlong)}: more cells than the header — quote the text\n"
