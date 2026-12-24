@@ -185,6 +185,16 @@ def test_a_queue_row_with_more_cells_than_the_header_is_refused(tmp_path: Path) 
         load_approved(path, {})
 
 
+def test_a_queue_row_with_fewer_cells_than_the_header_is_refused(tmp_path: Path) -> None:
+    """A deleted first cell puts the name in `status`, so an approved place would drop out."""
+    path = write_csv(tmp_path / "review_candidates.csv", [
+        row(), row(canonical_name="만리장성", display_name="만리장성")])
+    path.write_bytes(path.read_bytes().replace(
+        "approved,만리장성".encode(), "만리장성".encode(), 1))
+    with pytest.raises(DatasetUnusable, match="line 3: fewer cells"):
+        load_approved(path, {})
+
+
 def test_surrounding_whitespace_on_the_status_is_ignored_as_the_gate_ignores_it(
         fixture: Fixture) -> None:
     """`load_approvals` in `collector/validate.py` strips the status before comparing it.

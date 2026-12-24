@@ -308,17 +308,24 @@ def read_queue(path: Path, required: Iterable[str]) -> list[dict[str, Any]]:
             if missing:
                 raise DatasetUnusable(
                     f"{path} is missing required column(s): {', '.join(sorted(missing))}")
-            rows, overlong = [], []
+            rows, overlong, short = [], [], []
             for row in reader:
                 rows.append(row)
                 if None in row:  # where DictReader puts the cells past the header
                     overlong.append(str(reader.line_num))
+                elif None in row.values():  # what DictReader fills a missing cell with
+                    short.append(str(reader.line_num))
             # One stray comma shifts every later cell right, so `status` reads as blank and an
             # approved place drops out of the build unreported.
             if overlong:
                 raise DatasetUnusable(
                     f"{path} line {', '.join(overlong)}: more cells than the header — remove the "
                     "stray comma, or quote the text that holds it")
+            # The mirror case: a deleted cell shifts every later one left, with the same loss.
+            if short:
+                raise DatasetUnusable(
+                    f"{path} line {', '.join(short)}: fewer cells than the header — put back the "
+                    "missing cell, or the comma that stands for an empty one")
             return rows
     except (OSError, UnicodeDecodeError, csv.Error) as cause:
         # The operator edits this file by hand, and Excel on a Korean Windows box saves CSV as
