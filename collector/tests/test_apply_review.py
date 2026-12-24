@@ -189,3 +189,23 @@ def test_a_repeated_column_name_stops_the_run(tmp_path, monkeypatch, capsys):
     assert excinfo.value.code == 2
     assert "'note'" in capsys.readouterr().err
     assert path.read_bytes() == before
+
+
+def test_an_unclosed_quote_stops_the_run(tmp_path, monkeypatch, capsys):
+    """The open quote takes in every later row, so a rewrite would lose them as rows.
+
+    The quote sits in the last column and nothing after it holds a quote, so the merged row has
+    exactly as many cells as the header: only the reader's strict mode can tell.
+    """
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("까망염소"), _row("봉땅", note="open| note"), _row("금관유통"),
+                      _row("오송송파스타", status="approved")])
+    path.write_bytes(path.read_bytes().replace(b"open| note", b'"open, note'))
+    before = path.read_bytes()
+
+    with pytest.raises(SystemExit) as excinfo:
+        _run(monkeypatch, path, "--approve", "까망염소")
+
+    assert excinfo.value.code == 2
+    assert "after line 2" in capsys.readouterr().err
+    assert path.read_bytes() == before
