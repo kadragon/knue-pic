@@ -74,8 +74,10 @@ ids show the list silently, and resize preserves the current card, focus and URL
 Validated history metadata preserves the selected figures basis on Forward/reload without adding
 fields to the shared URL. A list-origin detail is popped on dismissal; a direct shared URL is
 cleared in place. Replacing the dataset view releases its hash subscription.
-`bootstrap.ts` passes marker clicks into that same selection path and centres the page map on
-selected coordinates through `PageMapHandle.focusPlace`; `src/map/` computes no stats.
+`bootstrap.ts` passes marker clicks into that same selection path and tells `page-map-view.ts` what
+is selected, filtered and on screen. That module mounts the page map once, hands it the current state
+when the script lands, and centres it on the selected place through `PageMapHandle.focusPlace`;
+`src/map/` computes no stats.
 
 ## Layer Rules
 

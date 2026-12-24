@@ -1,14 +1,13 @@
 import { createFavourites } from './favourites-store';
 import { renderFavourites, renderFavouriteToggle } from './favourites';
 import { loadPlacesDataset } from '../data/load';
-import type { Period, PlaceRecord, PlacesDataset } from '../data/types';
+import type { Period, PlacesDataset } from '../data/types';
 import { computeMonthlyHistogram } from '../stats/histogram';
 import { filterByKind } from '../stats/search';
 import { computeWindowOverview } from '../stats/window-summary';
 import { computePlaceStats } from '../stats/place-stats';
-import { CAMPUS_ORIGIN } from '../stats/distance';
 import { resolvePeriodWindow } from '../stats/period';
-import { renderPageMap, type PageMapHandle, type PageMapPlace } from '../map/place-map';
+import { renderPageMap } from '../map/place-map';
 import type { PlaceDetail } from './place-detail';
 import { renderLoadFailure, renderLoading } from './data-state';
 import { createDetailPanel, type DetailPanelHandle } from './detail-panel';
@@ -20,13 +19,8 @@ import {
 } from './kind-filter';
 import { DEFAULT_PERIOD, renderPlaceList } from './place-list';
 import { renderPlaceSearch } from './search';
-import { SHEET_SNAP_EVENT } from './bottom-sheet';
-import {
-  mapCoveredInsets,
-  renderShell,
-  setShellMapUnavailable,
-  setShellUpdatedAt,
-} from './shell';
+import { createPageMapView } from './page-map-view';
+import { renderShell, setShellUpdatedAt } from './shell';
 import { renderSummaryLine, summaryLabel } from './summary-line';
 import { setTopPlaceHighlight, type VisibleRankedPlace } from './top-places';
 
@@ -60,12 +54,19 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
     renderMap = renderPageMap,
   } = options;
 
-  /**
-   * Holds the cover listeners — the root's sheet snap and the window's resize — so they go when the
-   * map does: past a failure there is nothing left for them to tell. Declared before `renderFrame`,
-   * which registers them.
-   */
-  const coverListeners = new AbortController();
+  let selectFromMap: (placeId: string) => void = () => {};
+  // Before the frame, whose `학교로` control presses it; the map itself mounts with the first set.
+  const pageMap = createPageMapView(root, {
+    renderMap,
+    onSelect: (placeId) => { selectFromMap(placeId); },
+    // A reader who touched a pin has no row in hand, so the panel lights the row behind it. The slot
+    // is looked up here rather than captured: a hover can land at any point in the page's life, and
+    // the only thing a reader must never see is a stale row still lit.
+    onPinHover: (placeId) => {
+      const rows = root.querySelector<HTMLElement>('.place-list-slot');
+      if (rows) setTopPlaceHighlight(rows, placeId);
+    },
+  });
 
   // Rendered once. A retry re-renders `#content` alone: re-rendering the shell would destroy the
   // button the user just pressed and drop keyboard focus to the top of the document.
@@ -82,104 +83,9 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
   /** The window the page opens on; `place-list.ts` states why it is 최근 3개월 and not another. */
   let activePeriod: Period = DEFAULT_PERIOD;
 
-  /**
-   * The page map, once mounted. Held here rather than in the shell because the set it draws belongs
-   * to the filters below, and a resize that mounts it long after the last render needs those
-   * filters as they stand.
-   */
-  let pageMap: PageMapHandle | null = null;
-  /** The set the map draws, kept current between mounts. Empty until a dataset has rendered. */
-  let dotPlaces: PlaceRecord[] = [];
-  /**
-   * The rank label each visible row printed, by place id.
-   *
-   * Held beside `dotPlaces` rather than folded into it, because the two answer different questions:
-   * the dots are every place that passes the filters, and a label is a claim about one *row*, which
-   * a window switch, an 업종 press and a `더 보기` each rewrite. Replaced whole on every report —
-   * a merge would leave a place pinned at a rank no row prints any more.
-   */
-  let pinLabels = new Map<string, string>();
-  /** Set once the map has failed, so a later widening does not ask for it again. */
-  let mapUnavailable = false;
-  /**
-   * A mount is in flight.
-   *
-   * `pageMap` only holds a handle once the script has resolved, and the script is a third-party
-   * download the reader does not wait for — so a 기간 or 업종 press in that window would start a
-   * second mount. The first map instance would be orphaned on a detached canvas with its listener
-   * still registered and nobody left holding its release.
-   */
-  let mounting = false;
   let detailView: DetailPanelHandle | null = null;
   let stopFavouritesSync: () => void = () => {};
-  let selectedDetail: PlaceDetail | null = null;
-  let selectFromMap: (placeId: string) => void = () => {};
-
-
-  /**
-   * The markers the map should be standing on right now: every filtered place, labelled where a row
-   * is showing it.
-   *
-   * Read through a function rather than kept as a second array, so the mount and every later update
-   * cannot disagree about what the map is answering. A label for a place `dotPlaces` no longer holds
-   * is dropped here rather than passed on — the map would ignore it, and passing it would make the
-   * set look wider than the dots the summary's `N곳` counts.
-   */
-  function pageMapPlaces(): PageMapPlace[] {
-    return dotPlaces.map((place) => ({
-      place,
-      ...(pinLabels.has(place.id) ? { label: pinLabels.get(place.id) } : {}),
-    }));
-  }
-
-  /**
-   * Mounts the page map, at most once per page.
-   *
-   * Fire-and-forget, and called only after the panel is painted: the map is the page's one
-   * third-party input and must never hold up the figures (`docs/design/map-first-layout.md` →
-   * Implementation Decision 5). The dots handed over afterwards are the *current* ones, so a filter
-   * change that lands while the script is still downloading cannot leave the map answering a
-   * window the list has left.
-   */
-  function mountPageMap(): void {
-    if (pageMap || mounting || mapUnavailable) return;
-    const region = root.querySelector<HTMLElement>('.map-shell-map');
-    if (!region) return;
-    mounting = true;
-
-    void renderMap(region, pageMapPlaces(), {
-      origin: CAMPUS_ORIGIN,
-      // Read at each fit, not once: the sheet snaps and the page scrolls while the map stands.
-      coveredInsets: () => mapCoveredInsets(root),
-      onSelect: (placeId) => { selectFromMap(placeId); },
-      onUnavailable: () => {
-        mapUnavailable = true;
-        coverListeners.abort();
-        setShellMapUnavailable(root);
-      },
-      // The other direction of the sync: a reader who touched a pin has no row in hand, so the map
-      // reports the place and the panel lights the row behind it. The slot is looked up here rather
-      // than captured, for the same reason the map region is: a hover can land at any point in the
-      // page's life, and the only thing a reader must never see is a stale row still lit.
-      onPinHover: (placeId) => {
-        const rows = root.querySelector<HTMLElement>('.place-list-slot');
-        if (rows) setTopPlaceHighlight(rows, placeId);
-      },
-    })
-      .then((handle) => {
-        pageMap = handle;
-        // The filters may have moved while the script was still downloading — the markers are read
-        // again here rather than captured, so the map cannot answer a window the list has left.
-        handle.setPlaces(pageMapPlaces());
-        if (selectedDetail) {
-          handle.focusPlace(selectedDetail.place);
-          handle.highlight(selectedDetail.place.id);
-        }
-      })
-      .finally(() => {
-        mounting = false;
-      });
-  }
+  let selectedPlaceId: string | null = null;
 
   function onRetry(): void {
     retriedByUser = true;
@@ -257,18 +163,11 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
       },
       resolve: (placeId, basis) => currentDetail(placeId, basis ?? activePeriod),
       onSelection: (selection) => {
-        selectedDetail = selection;
-        // `null` too: a closed detail lets the next filter change re-frame the map.
-        pageMap?.focusPlace(selection?.place ?? null);
-        pageMap?.highlight(selection?.place.id ?? null);
+        selectedPlaceId = selection?.place.id ?? null;
+        pageMap.select(selection?.place ?? null);
       },
     });
-    selectFromMap = (placeId) => {
-      // The detail already shows this place, so the panel has nothing to repaint and reports no
-      // selection — but the reader may have pressed `학교로` since, and the pin asks for the place.
-      if (selectedDetail?.place.id === placeId) pageMap?.focusPlace(selectedDetail.place);
-      selectPlace(placeId, activePeriod);
-    };
+    selectFromMap = (placeId) => { selectPlace(placeId, activePeriod); };
 
     /** `null` when the selection is not in the dataset. */
     function currentDetail(placeId: string, basis: Period): PlaceDetail | null {
@@ -313,27 +212,20 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
       );
       renderSummaryLine(summary, summaryLabel(dataset.updatedAt, totals));
       setKindCounts(kinds, kindCounts);
-      dotPlaces = places;
-      pageMap?.setPlaces(pageMapPlaces());
-      mountPageMap();
+      pageMap.setPlaces(places);
     }
 
     /**
-     * The rows on screen, as the map's pins.
-     *
-     * A replacement, never a merge: the list reports the whole visible set every time it pages in or
-     * the window changes, and a number left over from a window the reader has left would be a pin
-     * asserting a rank no row prints. `refreshCounts` follows, so the labels are on the map by the
-     * time the reader sees the list — the map is fire-and-forget, and this is not.
+     * The rows on screen, as the map's pins. `refreshCounts` follows, so the labels are on the map by
+     * the time the reader sees the list.
      */
     function onVisibleChange(visible: VisibleRankedPlace[]): void {
-      pinLabels = new Map(visible.map(({ place, label }) => [place.id, label]));
-      pageMap?.setPlaces(pageMapPlaces());
+      pageMap.setVisibleRows(visible);
     }
 
     /** The row the reader arrived at — or left, as `null`. The map decides what lit looks like. */
     function onHighlight(placeId: string | null): void {
-      pageMap?.highlight(selectedDetail?.place.id ?? placeId);
+      pageMap.highlight(placeId);
     }
 
     function onActiveChange(period: Period): void {
@@ -349,7 +241,7 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
       onActiveChange,
       onVisibleChange,
       onHighlight,
-      selection: () => selectedDetail?.place.id ?? null,
+      selection: () => selectedPlaceId,
     });
     renderKindFilter(kinds, activeKind, selectKind);
     refreshCounts();
@@ -376,34 +268,18 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
         onActiveChange,
         onVisibleChange,
         onHighlight,
-        selection: () => selectedDetail?.place.id ?? null,
+        selection: () => selectedPlaceId,
       });
       refreshCounts();
     }
   }
 
   function renderFrame(): HTMLElement {
-    // On `root`, which outlives every shell render; the sheet inside it is replaced with the frame.
-    // A resize too: crossing the breakpoint swaps the desktop column for the sheet without a snap.
-    const { signal } = coverListeners;
-    root.addEventListener(SHEET_SNAP_EVENT, () => {
-      pageMap?.coverChanged();
-    }, { signal });
-    // A drag-resize fires many times a frame, and each `coverChanged` measures the layout: one per
-    // frame is all the map can show.
-    let resizeFrame: number | null = null;
-    window.addEventListener('resize', () => {
-      if (resizeFrame !== null) return;
-      resizeFrame = requestAnimationFrame(() => {
-        resizeFrame = null;
-        if (!signal.aborted) pageMap?.coverChanged();
-      });
-    }, { signal });
     renderShell(root, {
       // The shell holds no map, so the press travels: before the script has loaded there is nothing
       // to move; a failed map removes the control with its region.
       onRecentre: () => {
-        pageMap?.recenter();
+        pageMap.recenter();
       },
     });
 
