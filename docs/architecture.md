@@ -345,8 +345,9 @@ saying so.
 
 `src/ui/favourites-store.ts` persists only canonical IDs in the browser under
 `knue-pick:favourites:v1`. It hides missing IDs but preserves them for returning places and ignores malformed entries.
-Each write rereads stored IDs to preserve completed edits from other tabs; open tabs do not
-refresh automatically. Failed reads block writes, and failed writes leave the previous state intact. No dataset schema changes.
+Each write rereads stored IDs to preserve completed edits from other tabs. An open tab hears another
+tab's change through the browser's `storage` event and redraws the personal list and the open detail's
+save/remove control without a reload. Failed reads block writes, and failed writes leave the previous state intact. No dataset schema changes.
 `favourites.ts` renders a collapsible personal list independent of period/kind filters and a
 save/remove control in the existing detail panel. List selections use the same `1y` basis as
 search; map destinations reuse `renderPlaceMapLinks`. Surviving list buttons retain identity
