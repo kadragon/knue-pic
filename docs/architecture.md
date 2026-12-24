@@ -153,9 +153,10 @@ in range; `amount >= 0`; ISO `date`; dates within the rolling window; non-empty 
 `collector/validate.py` implements those nine as numbered checks and reports **every** violation in
 one pass, so the operator fixes the month's data once instead of re-running per defect. Exit 1 means
 the data is bad; exit 2 means the validator could not run (missing file, unreadable CSV, a review
-queue whose header repeats a column name, root not a JSON object, or a file carrying
-`NaN`/`Infinity` — Python's parser accepts those, RFC 8259 and the browser's `Response.json()` do
-not). Both stop publication — a future CI step needs to tell the two apart, nothing else does.
+queue whose header repeats a column name or whose row holds more cells than the header, root not a
+JSON object, or a file carrying `NaN`/`Infinity` — Python's parser accepts those, RFC 8259 and the
+browser's `Response.json()` do not). Both stop publication — a future CI step needs to tell the two
+apart, nothing else does.
 
 It also runs a tenth, `loader-parity` check, because the nine are not sufficient on their own:
 `parsePlace` in `src/data/load.ts` rejects the *whole file* when `category` is empty, when an

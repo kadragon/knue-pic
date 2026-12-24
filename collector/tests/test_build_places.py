@@ -175,6 +175,16 @@ def test_a_repeated_column_name_in_the_queue_is_refused(tmp_path: Path) -> None:
         load_approved(path, {})
 
 
+def test_a_queue_row_with_more_cells_than_the_header_is_refused(tmp_path: Path) -> None:
+    """A stray leading comma blanks the row's `status`, so an approved place would drop out."""
+    path = write_csv(tmp_path / "review_candidates.csv", [
+        row(), row(canonical_name="만리장성", display_name="만리장성")])
+    path.write_bytes(path.read_bytes().replace(
+        "approved,만리장성".encode(), ",approved,만리장성".encode(), 1))
+    with pytest.raises(DatasetUnusable, match="line 3: more cells"):
+        load_approved(path, {})
+
+
 def test_surrounding_whitespace_on_the_status_is_ignored_as_the_gate_ignores_it(
         fixture: Fixture) -> None:
     """`load_approvals` in `collector/validate.py` strips the status before comparing it.

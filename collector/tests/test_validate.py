@@ -551,6 +551,15 @@ def test_load_approvals_refuses_a_repeated_column_name(tmp_path: Path) -> None:
         load_approvals(csv_path)
 
 
+def test_load_approvals_refuses_a_row_with_more_cells_than_the_header(tmp_path: Path) -> None:
+    """A stray leading comma shifts the row right, so its verdict and name are both misread."""
+    csv_path = tmp_path / "review_candidates.csv"
+    csv_path.write_text(
+        "status,canonical_name\nrejected,다른곳\n,approved,까망염소\n", encoding="utf-8")
+    with pytest.raises(DatasetUnusable, match="line 3: more cells"):
+        load_approvals(csv_path)
+
+
 # --- the canonical ID map reader ---------------------------------------------------------------
 
 
