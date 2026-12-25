@@ -402,16 +402,42 @@ def load_id_map(path: Path) -> dict[str, str]:
     return by_id
 
 
-def validate(
-    dataset: dict[str, Any],
-    approvals: dict[str, str],
-    id_names: dict[str, str] | None = None,
-    duplicate_names: Iterable[str] = (),
-) -> list[Violation]:
+@dataclass(frozen=True)
+class ApprovalRecord:
+    """The human verdicts check 9 holds a published place to (Golden Principle 2).
+
+    One value, because each part alone answers wrongly: without ``ambiguous``, a name on two review
+    rows passes on whichever row was read last.
+
+    The join runs ``place.id`` -> the name ``collector/id_map.json`` filed it under -> that row's
+    ``status``. Not on the published ``name``, which the operator retypes: a business that changes
+    its display name would lose the approval a human gave it, and a renamed *rejected* row would
+    inherit one. The id survives both (`docs/architecture.md` -> Canonical ID).
+    """
+
+    # Both from ``load_approvals``, and keyed in NFC like ``names_by_id`` from ``load_id_map``, so
+    # a decomposed spelling in either file joins the row it names.
+    statuses: dict[str, str]
+    ambiguous: set[str]
+    names_by_id: dict[str, str]
+
+    def refusal(self, place_id: str) -> str | None:
+        """Why this place may not publish, or ``None`` when its one review row is ``approved``."""
+        canonical = self.names_by_id.get(place_id)
+        if canonical is None:
+            return "is in no collector/id_map.json entry — it was never assigned a canonical name"
+        filed = f'is filed under "{canonical}", which'
+        if canonical in self.ambiguous:
+            return f"{filed} matches more than one review row — ambiguous"
+        if canonical not in self.statuses:
+            return f"{filed} has no row in the review queue"
+        status = self.statuses[canonical]
+        return None if status == "approved" else f'{filed} is "{status}", not "approved"'
+
+
+def validate(dataset: dict[str, Any], record: ApprovalRecord) -> list[Violation]:
     """Run every check and return every violation found, in check order per place."""
     violations: list[Violation] = []
-    duplicates = set(duplicate_names)
-    names_by_id = id_names or {}
 
     # `updatedAt` anchors the rolling window (and every period window in `src/data/types.ts`).
     # When it is unusable, check 6 has no anchor: report that once and let the other checks run,
@@ -446,8 +472,7 @@ def validate(
             violations.append(Violation(None, f"{path} must be an object, got {describe(place)}"))
             continue
         violations.extend(
-            _validate_place(place, path, seen_ids, seen_names, approvals, names_by_id,
-                            duplicates, window_start, window_end)
+            _validate_place(place, path, seen_ids, seen_names, record, window_start, window_end)
         )
 
     return violations
@@ -458,9 +483,7 @@ def _validate_place(
     path: str,
     seen_ids: set[str],
     seen_names: dict[str, str],
-    approvals: dict[str, str],
-    names_by_id: dict[str, str],
-    duplicates: set[str],
+    record: ApprovalRecord,
     window_start: date | None,
     window_end: date | None,
 ) -> list[Violation]:
@@ -561,21 +584,11 @@ def _validate_place(
             )
         )
 
-    # Check 9 — the approval gate, joined on the canonical ID: `place.id` -> the name
-    # `collector/id_map.json` filed it under -> that row's `status`. Not on `name`, which the
-    # operator retypes: a business that changes its display name would lose the approval a human
-    # gave it, and a renamed *rejected* row would inherit one. The id survives both
-    # (`docs/architecture.md` -> Canonical ID).
-    #
-    # Both sides of the second hop are NFC (`normalize_name` — `load_approvals` and `load_id_map`
-    # do the same), so a decomposed spelling in either file joins the row it names. The messages
-    # quote the id *and* the file's `name` spelling: the id locates the map row, the name locates
-    # the place on screen.
     original = text_or_none(place.get("name"))
     name = normalize_name(place.get("name"))
     if name is not None:
-        # Check 11 — one business, one place. Keyed on NFC like check 9, so the composed and the
-        # decomposed spelling of one name are the same key rather than two published restaurants.
+        # Check 11 — one business, one place. Keyed on NFC like check 9's join, so the composed and
+        # the decomposed spelling of one name are one key rather than two published restaurants.
         # The message names the *first* occurrence, because that pair is exactly the case where the
         # two `name` values look identical in the file and the name alone locates nothing.
         if name in seen_names:
@@ -586,30 +599,15 @@ def _validate_place(
         else:
             seen_names[name] = f"{path} (id {place_id})" if place_id is not None else path
 
-    # Runs off `place_id`, not `name`, so it is skipped only when check 1 already reported the id
-    # missing — an unidentifiable place is a check-1 defect, and reporting it twice hides that.
+    # Check 9 — the approval gate. Runs off `place_id`, not `name`, so it is skipped only when check
+    # 1 already reported the id missing — an unidentifiable place is a check-1 defect, and reporting
+    # it twice hides that. The message quotes the id *and* the file's `name` spelling: the id
+    # locates the map row, the name locates the place on screen.
     if place_id is not None:
-        canonical = names_by_id.get(place_id)
-        if canonical is None:
+        refusal = record.refusal(place_id)
+        if refusal is not None:
             violations.append(
-                Violation(9, f'{path} (id "{place_id}", name "{original}") is in no '
-                             'collector/id_map.json entry — it was never assigned a canonical name')
-            )
-        elif canonical in duplicates:
-            violations.append(
-                Violation(9, f'{path} (id "{place_id}", name "{original}") is filed under '
-                             f'"{canonical}", which matches more than one review row — ambiguous')
-            )
-        elif canonical not in approvals:
-            violations.append(
-                Violation(9, f'{path} (id "{place_id}", name "{original}") is filed under '
-                             f'"{canonical}", which has no row in the review queue')
-            )
-        elif approvals[canonical] != "approved":
-            violations.append(
-                Violation(9, f'{path} (id "{place_id}", name "{original}") is filed under '
-                             f'"{canonical}", which is "{approvals[canonical]}", not "approved"')
-            )
+                Violation(9, f'{path} (id "{place_id}", name "{original}") {refusal}'))
 
     return violations
 
@@ -690,13 +688,13 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         dataset = load_dataset(args.dataset)
-        approvals, duplicates = load_approvals(args.candidates)
-        id_names = load_id_map(args.id_map)
+        statuses, ambiguous = load_approvals(args.candidates)
+        record = ApprovalRecord(statuses, ambiguous, load_id_map(args.id_map))
     except DatasetUnusable as error:
         print(f"validator could not run: {error}", file=sys.stderr)
         return EXIT_UNUSABLE
 
-    violations = validate(dataset, approvals, id_names, duplicates)
+    violations = validate(dataset, record)
     if violations:
         for violation in violations:
             print(violation.render(), file=sys.stderr)

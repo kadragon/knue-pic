@@ -21,6 +21,7 @@ from collector.validate import (
     EXIT_OK,
     EXIT_UNUSABLE,
     ROLLING_WINDOW_MONTHS,
+    ApprovalRecord,
     DatasetUnusable,
     load_approvals,
     load_id_map,
@@ -94,9 +95,8 @@ def check(
     id_names: dict[str, str] | None = None,
 ) -> list[Any]:
     """``validate`` with the ID map defaulted to ``ids_from(data)``."""
-    return validate(
-        data, approved, ids_from(data) if id_names is None else id_names, duplicate_names
-    )
+    names_by_id = ids_from(data) if id_names is None else id_names
+    return validate(data, ApprovalRecord(approved, set(duplicate_names), names_by_id))
 
 
 def checks_reported(violations: list[Any]) -> set[int | None]:
