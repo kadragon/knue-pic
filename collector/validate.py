@@ -181,6 +181,15 @@ def window_floor(anchor: date) -> date:
     return date(year, month + 1, 1)
 
 
+def month_end(day: date) -> date:
+    """The last day of ``day``'s month — the only kind of day ``updatedAt`` may be.
+
+    The browser's windows cover whole calendar months (`src/stats/period.ts`). The build derives
+    its anchor from this and refuses any other, and check 6 holds the published file to it.
+    """
+    return day.replace(day=calendar.monthrange(day.year, day.month)[1])
+
+
 def naver_url_or_none(value: Any) -> str | None:
     """The trimmed URL, or ``None`` when it is not an https URL on an allowed Naver host.
 
@@ -419,7 +428,7 @@ def validate(
         # Every browser window covers whole months up to the anchor's (`src/stats/period.ts`), so
         # a mid-month anchor publishes the rest of its month as zero visits. Reported, not fatal to
         # the other checks: the window floor is a month and does not depend on the day.
-        if window_end.day != calendar.monthrange(window_end.year, window_end.month)[1]:
+        if window_end != month_end(window_end):
             violations.append(Violation(
                 6, f"updatedAt {updated_at} is not a month end; it must be the last day of the "
                    "newest collected month"))

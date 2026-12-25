@@ -17,8 +17,9 @@ publishing: two approved rows for one canonical name stop the run.
 committed, appended to and never rewritten. An ID is assigned once and never reused, including
 after the place leaves the queue.
 
-The rolling-window bounds are imported from ``collector.validate`` rather than restated, so the
-build and the gate that judges it cannot drift apart.
+The rolling-window bounds and the month end that anchors them are imported from
+``collector.validate`` rather than restated, so the build and the gate that judges it cannot drift
+apart.
 
 ``collector/`` is never imported by ``src/`` and never imports it; this module is standard library
 only.
@@ -29,7 +30,6 @@ from __future__ import annotations
 # `docs/runbook.md` -> Prerequisites declares Python 3.11+ for the collector; nothing here may use
 # a newer stdlib name.
 import argparse
-import calendar
 import json
 import os
 import sys
@@ -40,8 +40,8 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from collector.kinds import derive_kind
-from collector.validate import (DatasetUnusable, as_number, normalize_name, parse_iso_date,
-                                read_queue, window_floor)
+from collector.validate import (DatasetUnusable, as_number, month_end, normalize_name,
+                                parse_iso_date, read_queue, window_floor)
 
 # `restaurant_%06d`, assigned once and never reused (`docs/architecture.md` -> Canonical ID).
 ID_FORMAT = "restaurant_%06d"
@@ -340,7 +340,7 @@ def coverage_end(out_dir: Path, months: list[Path]) -> date:
     if not months:
         raise no_month_data(out_dir)
     year, month = (int(part) for part in months[-1].name.split("-"))
-    return date(year, month, calendar.monthrange(year, month)[1])
+    return month_end(date(year, month, 1))
 
 
 def check_anchor(updated_at: date, newest_end: date) -> None:
@@ -352,7 +352,7 @@ def check_anchor(updated_at: date, newest_end: date) -> None:
     newest collected month does the same for whole months nothing could have reached. The gate
     checks the month-end half too (check 6); only the build can see ``collector/out/``.
     """
-    if updated_at.day != calendar.monthrange(updated_at.year, updated_at.month)[1]:
+    if updated_at != month_end(updated_at):
         raise DatasetUnusable(
             f"--updated-at {updated_at} is not a month end; windows cover whole months, so name "
             "the last day of the newest collected month or omit the flag")
