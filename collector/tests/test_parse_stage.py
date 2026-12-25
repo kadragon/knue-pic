@@ -104,6 +104,22 @@ def test_a_row_with_an_unreadable_date_is_named_and_left_out(monkeypatch, tmp_pa
     assert "post 9 총무과 / a.xlsx / 7월 row 5: ''" in printed
 
 
+@pytest.mark.parametrize(("skipped_row_date", "expected"), [
+    ("20206-07-23", []),                           # merged with a cell nobody can read
+    ("2026-07-23", [("2026-07-23", "숲", 20000)]),
+    ("소계", [("2026-07-03", "숲", 20000)]),       # a label is not a date
+])
+def test_an_empty_date_below_a_row_without_a_venue(monkeypatch, tmp_path, capsys,
+                                                   skipped_row_date, expected):
+    sheet = [HEADER, line("2026-07-03", "산하춘", 50000), line(skipped_row_date, "", 10000),
+             line(None, "숲", 20000)]
+    _, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "9", "department": "총무과", "files": {"a.xlsx": [("7월", sheet)]}}])
+
+    assert visits(payload) == [("2026-07-03", "산하춘", 50000), *expected]
+    assert ("7월 row 4: ''" in capsys.readouterr().out) == (not expected)
+
+
 def test_a_table_attached_twice_counts_once_in_its_post_only(monkeypatch, tmp_path, capsys):
     row = {"date": "2026-07-03", "amount": 50000, "venue": "산하춘", "purpose": "", "attendees": "",
            "method": "법인카드", "address": "", "row": 0}

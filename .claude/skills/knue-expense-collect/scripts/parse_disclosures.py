@@ -187,24 +187,23 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
             return row[pos] if pos is not None and pos < len(row) else None
 
         venue = _clean(cell("venue"))
-        if venue.lower() in NON_ROWS:
-            continue
+        no_visit = venue.lower() in NON_ROWS
         date_cell = _clean(cell("date"))
         stated = parse_date(cell("date"), year)
+        # A cell that cannot be read ends the carry: the empty cells below are merged
+        # with it, not with the older date above. A subtotal row's label is no date cell.
+        if date_cell and not (no_visit and date_cell.lower() in NON_ROWS):
+            previous = stated
+        if no_visit:
+            continue
         date = stated
         amount = parse_amount(cell("amount"))
-        if date_cell and stated is None:
-            # The parser cannot read this cell, so nothing below it may take the
-            # older date above it either.
-            previous = None
-        elif stated is None and previous is not None and amount is not None:
+        if not date_cell and previous is not None and amount is not None:
             # A blank 사용일자 above a filled venue/amount is a merged cell:
             # one event paid in two tranches. Dropping it loses a real visit.
             date = previous
             carried += 1
-        if date is not None:
-            previous = date
-        elif date_cell or amount is not None:
+        if date is None and (date_cell or amount is not None):
             undated.append({"row": offset, "dateCell": date_cell})
         if date is None or amount is None:
             continue
