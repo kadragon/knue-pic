@@ -402,12 +402,24 @@ def report(csv_path: str, aliases_path: str) -> int:
                   "each spelling takes one canonical name, as non-empty text", file=sys.stderr)
             return 2
         aliases = {_join_name(name): _join_name(target) for name, target in loaded.items()}
+        to_self = [name for name, target in aliases.items() if name == target]
+        if to_self:
+            print(f"{aliases_path}: {', '.join(map(repr, to_self))} is aliased to itself — remove the\n"
+                  "entry; a canonical name needs none of its own", file=sys.stderr)
+            return 2
+
+    targets = set(aliases.values())
+    # The build stops on a target that no approved row carries, wherever its spellings are.
+    unapproved = targets - {_join_name(row.get("canonical_name")) for row in rows
+                            if (row.get("status") or "").strip() == "approved"}
+    if unapproved:
+        print(f"{aliases_path} merges into {', '.join(map(repr, sorted(unapproved)))}, which is on "
+              f"no approved row in {csv_path}.\n"
+              "Correct the name or approve its row — the build stops until then.\n")
 
     if not clusters:
         print(f"No same-coordinate clusters among the approved rows in {csv_path}.")
         return 0
-
-    targets = set(aliases.values())
 
     def state_of(name: str) -> str:
         # A name already in aliases.json is not a decision to re-make every month,
@@ -419,20 +431,22 @@ def report(csv_path: str, aliases_path: str) -> int:
     def names_of(members: list[dict]) -> list[str]:
         return [_join_name(m.get("canonical_name")) for m in members]
 
-    # A cluster is settled when its spellings all resolve to ONE canonical name.
+    # A cluster is settled when its spellings all resolve to ONE approved canonical name.
     # "Every name is mapped somewhere" is the weaker test and hides a real case:
     # aliases {"A": "C", "X": "B"} leaves A and B at one coordinate publishing as two
     # places, with nothing unmapped to notice. Printing settled clusters is what made
     # the manual pass tiring, so they collapse to a count and only open ones get a block.
-    open_clusters = [
-        (key, members) for key, members in clusters
-        if len({aliases.get(name, name) for name in names_of(members)}) > 1
-    ]
+    def is_open(members: list[dict]) -> bool:
+        resolved = {aliases.get(name, name) for name in names_of(members)}
+        return len(resolved) > 1 or not resolved.isdisjoint(unapproved)
+
+    open_clusters = [(key, members) for key, members in clusters if is_open(members)]
     settled = len(clusters) - len(open_clusters)
 
     if not open_clusters:
         print(f"{len(clusters)} same-coordinate cluster(s) in {csv_path}, "
-              f"all already merged in {aliases_path} — nothing to decide.")
+              f"all already merged in {aliases_path}"
+              f"{'.' if unapproved else ' — nothing to decide.'}")
         return 0
 
     open_visits = sum(_visits(m) for _, members in open_clusters for m in members)

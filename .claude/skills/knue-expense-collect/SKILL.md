@@ -174,10 +174,11 @@ after the review pass, once this month's rows say `approved` — which is what `
 records.
 
 A cluster collapses to the trailing count only when all of its spellings resolve to the *same*
-canonical name. Names that are each mapped but to *different* canonicals still print — that is one
-coordinate publishing as two places, which is precisely the case worth seeing. It reads the
-committed queue only — no month, no credentials, no network — and it never writes: merging stays
-the reviewer's call, because one coordinate really can hold two businesses.
+canonical name, and that name is on an approved row. Names that are each mapped but to *different*
+canonicals still print — that is one coordinate publishing as two places, which is precisely the
+case worth seeing. A target on no approved row is named first, because the build stops on it.
+It reads the committed queue only — no month, no credentials, no network — and it never writes:
+merging stays the reviewer's call, because one coordinate really can hold two businesses.
 
 **Out-of-region venues.** Business trips produce Seoul and Gangneung entries. They are flagged,
 not deleted, because the flag is based on a geocoder guess. The agreed scope is 청주 · 세종 ·
