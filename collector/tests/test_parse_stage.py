@@ -1,0 +1,136 @@
+"""Stage 2 as the operator runs it: a month's ``posts.json`` in, ``raw_transactions.json`` out.
+
+``read_sheets`` and ``rows_from_pdf`` are replaced because they are the two file-format readers;
+their libraries are not test dependencies. Everything after them runs as it does in a month run.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from collector.tests.skill_scripts import load_skill_script
+
+pd = load_skill_script("parse_disclosures")
+
+HEADER = ["연번", "사용일자", "사용내역", "참석대상", "금액", "사용처", "집행방법"]
+
+
+def line(date: Any, venue: str, amount: Any) -> list[Any]:
+    return [1, date, "업무 협의", "3명", amount, venue, "법인카드"]
+
+
+def run(monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+        posts: list[dict[str, Any]]) -> tuple[int, dict[str, Any]]:
+    """Run the stage. Each post's ``files`` maps a file name to its sheets, PDF rows or an error."""
+    contents: dict[str, Any] = {}
+    manifest = []
+    for post in posts:
+        files = []
+        for name, content in post["files"].items():
+            path = f"raw/{post['nttNo']}_{name}"
+            contents[str(tmp_path / "2026-07" / path)] = content
+            files.append({"filename": name, "path": path})
+        manifest.append({"nttNo": post["nttNo"], "department": post["department"], "files": files})
+
+    def read(path: str, *_: Any) -> Any:
+        if isinstance(contents[path], Exception):
+            raise contents[path]
+        return contents[path]
+
+    monkeypatch.setattr(pd, "read_sheets", read)
+    monkeypatch.setattr(pd, "rows_from_pdf", read)
+    (tmp_path / "2026-07").mkdir()
+    (tmp_path / "2026-07" / "posts.json").write_text(
+        json.dumps({"posts": manifest}), encoding="utf-8")
+    monkeypatch.setattr(sys, "argv", ["parse", "--month", "2026-07", "--out-dir", str(tmp_path)])
+    code = pd.main()
+    written = (tmp_path / "2026-07" / "raw_transactions.json").read_text(encoding="utf-8")
+    return code, json.loads(written)
+
+
+def visits(payload: dict[str, Any]) -> list[tuple[str, str, int]]:
+    return [(t["date"], t["venue"], t["amount"]) for t in payload["transactions"]]
+
+
+def test_a_sheet_is_read_from_the_header_down_and_reported(monkeypatch, tmp_path):
+    sheet = [["7월 업무추진비"], HEADER,
+             line("2026.7.3.", "산하춘", "50,000"),
+             line(None, "까망염소", 30000),  # merged date cell
+             line("2026-06-30", "소복소복", 10000),
+             line("", "합계", 90000)]
+    code, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "9", "department": "총무과",
+         "files": {"a.xlsx": [("7월", sheet), ("상품권", [["구매 내역"]])]}}])
+
+    assert code == 0
+    assert visits(payload) == [("2026-07-03", "까망염소", 30000), ("2026-07-03", "산하춘", 50000)]
+    assert payload["transactions"][1] == {
+        "date": "2026-07-03", "amount": 50000, "venue": "산하춘", "purpose": "업무 협의",
+        "attendees": "3명", "method": "법인카드", "address": "", "row": 3,
+        "dateCarriedFromPreviousRow": False, "nttNo": "9", "department": "총무과",
+        "file": "a.xlsx", "sheet": "7월"}
+    source = {"nttNo": "9", "department": "총무과", "file": "a.xlsx"}
+    assert payload["sheetReport"] == [
+        {**source, "sheet": "7월", "rows": 2, "offMonthRows": 1, "carriedDates": 1,
+         "status": "ok"},
+        {**source, "sheet": "상품권", "rows": 0, "status": "no 사용처 header — skipped"}]
+
+
+def test_a_table_attached_twice_counts_once_in_its_post_only(monkeypatch, tmp_path, capsys):
+    row = {"date": "2026-07-03", "amount": 50000, "venue": "산하춘", "purpose": "", "attendees": "",
+           "method": "법인카드", "address": "", "row": 0}
+    sheet = [HEADER, line("2026-07-03", "산하춘", 50000)]
+    _, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "9", "department": "총무과",
+         "files": {"a.xlsx": [("7월", sheet)], "a.pdf": ([row], ["1 읽지 못한 줄"])}},
+        {"nttNo": "8", "department": "재무과", "files": {"b.xlsx": [("7월", sheet)]}}])
+
+    assert [(t["department"], t["file"]) for t in payload["transactions"]] == [
+        ("재무과", "b.xlsx"), ("총무과", "a.xlsx")]
+    assert payload["sheetReport"][1] == {
+        "nttNo": "9", "department": "총무과", "file": "a.pdf", "sheet": "(pdf)", "rows": 1,
+        "unparsedLines": 1, "status": "ok"}
+    printed = capsys.readouterr().out
+    assert "총무과 / (pdf): 1 rows, 1 unparsed lines" in printed
+    assert "dropped 1 rows duplicated" in printed
+
+
+def test_a_shared_receipt_is_split_and_listed(monkeypatch, tmp_path):
+    sheet = [HEADER, line("2026-07-03", "산하춘, 숲", 80000), line("2026-07-04", "외 2곳", 50000)]
+    _, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "9", "department": "총무과", "files": {"a.xls": [("7월", sheet)]}}])
+
+    assert visits(payload) == [("2026-07-03", "산하춘", 40000), ("2026-07-03", "숲", 40000)]
+    assert {t["sharedReceipt"] for t in payload["transactions"]} == {"산하춘, 숲"}
+    assert payload["sharedReceiptRows"] == [
+        {"date": "2026-07-03", "department": "총무과", "venue": "산하춘, 숲",
+         "into": ["산하춘", "숲"]},
+        {"date": "2026-07-04", "department": "총무과", "venue": "외 2곳", "into": []}]
+
+
+def test_a_file_that_cannot_be_read_is_reported_and_the_run_goes_on(monkeypatch, tmp_path):
+    sheet = [HEADER, line("2026-07-03", "산하춘", 50000)]
+    code, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "9", "department": "총무과",
+         "files": {"a.xlsx": ValueError("broken"), "b.pdf": ValueError("no text"),
+                   "c.xlsx": [("7월", sheet)]}}])
+
+    assert code == 0
+    assert visits(payload) == [("2026-07-03", "산하춘", 50000)]
+    assert [(r["sheet"], r["status"]) for r in payload["sheetReport"]] == [
+        ("(file)", "error: broken"), ("(pdf)", "error: no text"), ("7월", "ok")]
+
+
+def test_a_month_with_no_rows_exits_one(monkeypatch, tmp_path):
+    code, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "9", "department": "총무과",
+         "files": {"a.xlsx": [("6월", [HEADER, line("2026-06-03", "산하춘", 1)])],
+                   "b.pdf": ([], [])}}])
+
+    assert code == 1
+    assert [r["status"] for r in payload["sheetReport"]] == ["no rows for target month", "no rows"]

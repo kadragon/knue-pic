@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from typing import NamedTuple
 
 # --- column synonyms ---------------------------------------------------------
 # Every published sheet uses the same seven columns, but three departments
@@ -261,6 +262,98 @@ def rows_from_pdf(path: str, year: int, month: int) -> tuple[list[dict], list[st
     return out, unparsed
 
 
+# --- one post ----------------------------------------------------------------
+
+class Table(NamedTuple):
+    """One sheet of an attachment, or a whole PDF."""
+
+    sheet: str
+    rows: list[dict]
+    # What the month's sheetReport says about it, after the source fields.
+    report: dict
+
+
+def read_tables(path: str, year: int, month: int) -> list[Table]:
+    """The target month's rows in one attachment, whatever its format.
+
+    A file that cannot be read is one table without rows whose report carries the
+    error, so one broken attachment does not abort the month.
+    """
+    if os.path.splitext(path)[1].lower() == ".pdf":
+        try:
+            rows, unparsed = rows_from_pdf(path, year, month)
+        except Exception as exc:  # noqa: BLE001 - report, do not abort the run
+            return [Table("(pdf)", [], {"status": f"error: {exc}"})]
+        return [Table("(pdf)", rows, {"rows": len(rows), "unparsedLines": len(unparsed),
+                                      "status": "ok" if rows else "no rows"})]
+    try:
+        sheets = read_sheets(path)
+    except Exception as exc:  # noqa: BLE001
+        return [Table("(file)", [], {"status": f"error: {exc}"})]
+    tables = []
+    for name, cells in sheets:
+        header = find_header(cells)
+        if header is None:
+            # 상품권 구매 내역 / 수의계약 sheets legitimately land here.
+            tables.append(Table(name, [], {"rows": 0, "status": "no 사용처 header — skipped"}))
+            continue
+        header_row, mapping = header
+        rows, off_month, carried = rows_from_sheet(cells, mapping, header_row, year, month)
+        tables.append(Table(name, rows, {
+            "rows": len(rows), "offMonthRows": off_month, "carriedDates": carried,
+            "status": "ok" if rows else "no rows for target month"}))
+    return tables
+
+
+class PostReading(NamedTuple):
+    """What one post contributes to the month."""
+
+    transactions: list[dict]
+    report: list[dict]
+    shared_rows: list[dict]
+    duplicates: int
+
+
+def read_post(post: dict, root: str, year: int, month: int) -> PostReading:
+    """Read a post's attachments into visits: shared receipts split, repeated rows dropped.
+
+    A department that attaches the same table twice (an .xlsx and a .pdf of it, or
+    a workbook repeating a month in two sheets) would otherwise double every visit.
+    The rule does not look at which sheet a row came from, so two equal payments
+    inside one sheet also count once (#138).
+    """
+    transactions: list[dict] = []
+    report: list[dict] = []
+    shared_rows: list[dict] = []
+    duplicates = 0
+    seen: set[tuple] = set()
+
+    for entry in post["files"]:
+        source = {"nttNo": post["nttNo"], "department": post["department"],
+                  "file": entry["filename"]}
+        for table in read_tables(os.path.join(root, entry["path"]), year, month):
+            report.append({**source, "sheet": table.sheet, **table.report})
+            for row in table.rows:
+                parts = split_venues(row["venue"], row["amount"])
+                if len(parts) == 1 and parts[0][0] == row["venue"]:
+                    visits = [row]
+                else:
+                    shared_rows.append({"date": row["date"], "department": post["department"],
+                                        "venue": row["venue"], "into": [name for name, _ in parts]})
+                    # `sharedReceipt` keeps the published cell this visit came out of,
+                    # so a split can be traced back to the row that produced it.
+                    visits = [{**row, "venue": name, "amount": amount,
+                               "sharedReceipt": row["venue"]} for name, amount in parts]
+                for visit in visits:
+                    key = (visit["date"], visit["venue"], visit["amount"])
+                    if key in seen:
+                        duplicates += 1
+                        continue
+                    seen.add(key)
+                    transactions.append({**visit, **source, "sheet": table.sheet})
+    return PostReading(transactions, report, shared_rows, duplicates)
+
+
 # --- driver ------------------------------------------------------------------
 
 def main() -> int:
@@ -278,81 +371,11 @@ def main() -> int:
     with open(os.path.join(root, "posts.json"), encoding="utf-8") as fh:
         manifest = json.load(fh)
 
-    transactions: list[dict] = []
-    report: list[dict] = []
-    shared_rows: list[dict] = []
-    duplicates = 0
-
-    for post in manifest["posts"]:
-        # A department that attaches the same table twice (an .xlsx and a .pdf of
-        # it, or a workbook repeating a month in two sheets) would otherwise
-        # double every visit. Identical rows *within* one sheet are left alone:
-        # there, two same-amount payments on one day are plausibly real.
-        seen_in_post: set[tuple] = set()
-
-        def keep(row: dict) -> bool:
-            nonlocal duplicates
-            key = (row["date"], row["venue"], row["amount"])
-            if key in seen_in_post:
-                duplicates += 1
-                return False
-            seen_in_post.add(key)
-            return True
-
-        def emit(row: dict, source: dict, sheet: str) -> None:
-            """Append one parsed row, split first if it names several venues."""
-            parts = split_venues(row["venue"], row["amount"])
-            if len(parts) == 1 and parts[0][0] == row["venue"]:
-                if keep(row):
-                    transactions.append({**row, **source, "sheet": sheet})
-                return
-            shared_rows.append({"date": row["date"], "department": post["department"],
-                                "venue": row["venue"], "into": [name for name, _ in parts]})
-            for name, amount in parts:
-                # `sharedReceipt` keeps the published cell this visit came out of,
-                # so a split can be traced back to the row that produced it.
-                part = {**row, "venue": name, "amount": amount,
-                        "sharedReceipt": row["venue"]}
-                if keep(part):
-                    transactions.append({**part, **source, "sheet": sheet})
-
-        for entry in post["files"]:
-            path = os.path.join(root, entry["path"])
-            ext = os.path.splitext(path)[1].lower()
-            source = {"nttNo": post["nttNo"], "department": post["department"],
-                      "file": entry["filename"]}
-            if ext == ".pdf":
-                try:
-                    rows, unparsed = rows_from_pdf(path, year, month)
-                except Exception as exc:  # noqa: BLE001 - report, do not abort the run
-                    report.append({**source, "sheet": "(pdf)", "status": f"error: {exc}"})
-                    continue
-                for row in rows:
-                    emit(row, source, "(pdf)")
-                report.append({**source, "sheet": "(pdf)", "rows": len(rows),
-                               "unparsedLines": len(unparsed),
-                               "status": "ok" if rows else "no rows"})
-                continue
-            try:
-                sheets = read_sheets(path)
-            except Exception as exc:  # noqa: BLE001
-                report.append({**source, "sheet": "(file)", "status": f"error: {exc}"})
-                continue
-            for name, rows in sheets:
-                header = find_header(rows)
-                if header is None:
-                    # 상품권 구매 내역 / 수의계약 sheets legitimately land here.
-                    report.append({**source, "sheet": name, "rows": 0,
-                                   "status": "no 사용처 header — skipped"})
-                    continue
-                header_row, mapping = header
-                parsed, off_month, carried = rows_from_sheet(
-                    rows, mapping, header_row, year, month)
-                for row in parsed:
-                    emit(row, source, name)
-                report.append({**source, "sheet": name, "rows": len(parsed),
-                               "offMonthRows": off_month, "carriedDates": carried,
-                               "status": "ok" if parsed else "no rows for target month"})
+    readings = [read_post(post, root, year, month) for post in manifest["posts"]]
+    transactions = [item for reading in readings for item in reading.transactions]
+    report = [item for reading in readings for item in reading.report]
+    shared_rows = [item for reading in readings for item in reading.shared_rows]
+    duplicates = sum(reading.duplicates for reading in readings)
 
     transactions.sort(key=lambda t: (t["date"], t["department"], t["venue"]))
     payload = {"month": args.month, "transactions": transactions, "sheetReport": report,
