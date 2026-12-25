@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 from typing import NamedTuple
 
 # --- column synonyms ---------------------------------------------------------
@@ -315,24 +316,25 @@ class PostReading(NamedTuple):
 
 
 def read_post(post: dict, root: str, year: int, month: int) -> PostReading:
-    """Read a post's attachments into visits: shared receipts split, repeated rows dropped.
+    """Read a post's attachments into visits: shared receipts split, copied tables counted once.
 
     A department that attaches the same table twice (an .xlsx and a .pdf of it, or
     a workbook repeating a month in two sheets) would otherwise double every visit.
-    The rule does not look at which sheet a row came from, so two equal payments
-    inside one sheet also count once (#138).
+    Keep every payment within a sheet, even with identical purpose text. Across
+    tables, match the nth occurrence of each date, venue and amount only once.
     """
     transactions: list[dict] = []
     report: list[dict] = []
     shared_rows: list[dict] = []
     duplicates = 0
-    seen: set[tuple] = set()
+    kept: Counter[tuple] = Counter()
 
     for entry in post["files"]:
         source = {"nttNo": post["nttNo"], "department": post["department"],
                   "file": entry["filename"]}
         for table in read_tables(os.path.join(root, entry["path"]), year, month):
             report.append({**source, "sheet": table.sheet, **table.report})
+            occurrences: Counter[tuple] = Counter()
             for row in table.rows:
                 parts = split_venues(row["venue"], row["amount"])
                 if len(parts) == 1 and parts[0][0] == row["venue"]:
@@ -346,10 +348,11 @@ def read_post(post: dict, root: str, year: int, month: int) -> PostReading:
                                "sharedReceipt": row["venue"]} for name, amount in parts]
                 for visit in visits:
                     key = (visit["date"], visit["venue"], visit["amount"])
-                    if key in seen:
+                    occurrences[key] += 1
+                    if occurrences[key] <= kept[key]:
                         duplicates += 1
                         continue
-                    seen.add(key)
+                    kept[key] += 1
                     transactions.append({**visit, **source, "sheet": table.sheet})
     return PostReading(transactions, report, shared_rows, duplicates)
 
