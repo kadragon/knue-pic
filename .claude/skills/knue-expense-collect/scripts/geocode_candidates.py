@@ -28,7 +28,6 @@ import os
 import re
 import sys
 import time
-import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -38,7 +37,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from collector.build_places import load_aliases  # noqa: E402
 from collector.review_queue import scan_queue  # noqa: E402
-from collector.validate import DatasetUnusable  # noqa: E402
+from collector.validate import DatasetUnusable, normalize_name  # noqa: E402
 
 # The 검색 API moved to NAVER Cloud Platform's NAVER API HUB, which changed both
 # the host and the auth header names. Keys issued on the old NAVER Developers
@@ -299,11 +298,8 @@ def write_queue(path: str, rows: list[dict], columns: list[str]) -> None:
 
 
 def _join_name(value: str | None) -> str:
-    """The name as `collector/build_places.py` joins on it: trimmed and in NFC.
-
-    A macOS paste carries decomposed Hangul, which looks the same and compares unequal.
-    """
-    return unicodedata.normalize("NFC", (value or "").strip())
+    """The name as the build joins on it, or ``""`` for a row that has none."""
+    return normalize_name(value) or ""
 
 
 def coordinate_clusters(rows: list[dict]) -> list[tuple[str, list[dict]]]:
