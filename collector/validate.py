@@ -264,20 +264,24 @@ def _reject_json_constant(constant: str) -> Any:
     raise ValueError(f"{constant} is not valid JSON — the browser's parser rejects it")
 
 
-def load_dataset(path: Path) -> dict[str, Any]:
-    """Read and JSON-parse the dataset. Anything short of a JSON object is unusable."""
+def _read_strict_json(path: Path) -> Any:
+    """The file's JSON as the browser would parse it; ``DatasetUnusable`` when it cannot be read."""
     try:
         raw = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as cause:
         raise DatasetUnusable(f"{path} could not be read: {cause}") from cause
 
     try:
-        parsed = json.loads(raw, parse_constant=_reject_json_constant)
+        return json.loads(raw, parse_constant=_reject_json_constant)
     except ValueError as cause:
         # ValueError, not JSONDecodeError: `_reject_json_constant` raises a plain ValueError, and
         # JSONDecodeError is itself a ValueError, so one handler covers both.
         raise DatasetUnusable(f"{path} is not valid JSON: {cause}") from cause
 
+
+def load_dataset(path: Path) -> dict[str, Any]:
+    """Read and JSON-parse the dataset. Anything short of a JSON object is unusable."""
+    parsed = _read_strict_json(path)
     if not isinstance(parsed, dict):
         raise DatasetUnusable(f"{path} must contain a JSON object, got {describe(parsed)}")
     return parsed
@@ -367,14 +371,7 @@ def load_id_map(path: Path) -> dict[str, str]:
             "it, so there is nothing to validate against. `python -m collector.build_places` "
             "writes it and it is committed with the dataset"
         )
-    try:
-        raw = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as cause:
-        raise DatasetUnusable(f"{path} could not be read: {cause}") from cause
-    try:
-        parsed = json.loads(raw, parse_constant=_reject_json_constant)
-    except ValueError as cause:
-        raise DatasetUnusable(f"{path} is not valid JSON: {cause}") from cause
+    parsed = _read_strict_json(path)
     if not isinstance(parsed, dict) or not all(
             isinstance(key, str) and isinstance(value, str) for key, value in parsed.items()):
         raise DatasetUnusable(f"{path} must be a JSON object of name -> id strings")
