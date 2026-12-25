@@ -23,7 +23,6 @@ from __future__ import annotations
 # `typing.TypeIs`, which would give a type checker the same narrowing, is 3.13+.
 import argparse
 import calendar
-import csv
 import json
 import math
 import re
@@ -36,6 +35,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from collector.kinds import PLACE_KINDS
+from collector.review_queue import scan_queue
 
 # Coordinate bounds are deliberately tighter than the loader's. `src/data/load.ts` accepts the
 # global +/-90 / +/-180 range because it is a wire-format parser; this is the quality gate, and a
@@ -287,54 +287,32 @@ def read_queue(path: Path, required: Iterable[str]) -> list[tuple[int, dict[str,
     """The review queue's rows, each with its line in the file, for the build and the gate alike.
 
     One reader, so the two cannot disagree about what the file says. It refuses a damaged queue
-    outright: reading on would have the gate approve whatever the build misread. ``required``
-    names the columns the caller uses.
-
-    The line is where the row ends. Counting rows would drift from it after a blank line or a
-    line break inside a cell, and send the operator to the wrong row.
+    outright: reading on would have the gate approve whatever the build misread. What counts as
+    damage is ``collector/review_queue.py``'s to say. ``required`` names the columns the caller uses.
     """
     try:
-        with path.open(encoding="utf-8-sig", newline="") as handle:
-            # strict: the default reader ends an open quote at the end of the file without a word,
-            # and every row after it is lost inside one cell.
-            reader = csv.DictReader(handle, strict=True)
-            if reader.fieldnames is None:
-                raise DatasetUnusable(f"{path} is empty — no header row")
-            header = list(reader.fieldnames)
-            # DictReader keeps the last of two same-named columns, so a second `status` would
-            # override the verdict in the first and could publish a rejected place.
-            repeated = sorted({name for name in header if header.count(name) > 1})
-            if repeated:
-                raise DatasetUnusable(
-                    f"{path} header repeats column(s): {', '.join(map(repr, repeated))}")
-            missing = set(required) - set(header)
-            if missing:
-                raise DatasetUnusable(
-                    f"{path} is missing required column(s): {', '.join(sorted(missing))}")
-            rows, overlong, short = [], [], []
-            for row in reader:
-                rows.append((reader.line_num, row))
-                if None in row:  # where DictReader puts the cells past the header
-                    overlong.append(str(reader.line_num))
-                elif None in row.values():  # what DictReader fills a missing cell with
-                    short.append(str(reader.line_num))
-            # One stray comma shifts every later cell right, so `status` reads as blank and an
-            # approved place drops out of the build unreported.
-            if overlong:
-                raise DatasetUnusable(
-                    f"{path} line {', '.join(overlong)}: more cells than the header — remove the "
-                    "stray comma, or quote the text that holds it")
-            # The mirror case: a deleted cell shifts every later one left, with the same loss.
-            if short:
-                raise DatasetUnusable(
-                    f"{path} line {', '.join(short)}: fewer cells than the header — put back the "
-                    "missing cell, or the comma that stands for an empty one")
-            return rows
-    except (OSError, UnicodeDecodeError, csv.Error) as cause:
-        # The operator edits this file by hand, and Excel on a Korean Windows box saves CSV as
-        # CP949. Neither a decode failure nor a malformed row inherits from OSError, so both are
-        # named: a queue that cannot be read is a broken run (exit 2), not a data defect (exit 1).
+        scan = scan_queue(path, required)
+    except OSError as cause:
         raise DatasetUnusable(f"{path} could not be read: {cause}") from cause
+    if not scan.damage:
+        return scan.rows
+
+    # The first is enough: the operator edits this file by hand and runs again. All of them are a
+    # broken run (exit 2), not a data defect (exit 1).
+    damage = scan.damage[0]
+    lines = ", ".join(damage.found)
+    unreadable = f"{path} could not be read: {damage.cause}"
+    raise DatasetUnusable({
+        "empty": f"{path} is empty — no header row",
+        "repeated": f"{path} header repeats column(s): {', '.join(map(repr, damage.found))}",
+        "missing": f"{path} is missing required column(s): {', '.join(sorted(damage.found))}",
+        "not-csv": unreadable,
+        "not-utf8": unreadable,
+        "overlong": f"{path} line {lines}: more cells than the header — remove the "
+                    "stray comma, or quote the text that holds it",
+        "short": f"{path} line {lines}: fewer cells than the header — put back the "
+                 "missing cell, or the comma that stands for an empty one",
+    }[damage.kind]) from damage.cause
 
 
 def load_approvals(path: Path) -> tuple[dict[str, str], set[str]]:

@@ -37,6 +37,7 @@ from pathlib import Path
 # Run as a script, only this directory is importable; `collector` sits at the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
 from collector.build_places import load_aliases  # noqa: E402
+from collector.review_queue import scan_queue  # noqa: E402
 from collector.validate import DatasetUnusable  # noqa: E402
 
 # The 검색 API moved to NAVER Cloud Platform's NAVER API HUB, which changed both
@@ -246,65 +247,41 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     Reviewers annotate this file by hand. Projecting it back through FIELDS
     alone would silently delete any column they added.
 
-    A row with more cells than the header exits 2: the extra cells have no column
-    to be written back to, so a rewrite would drop them. A row with fewer cells exits
-    2 too: a deleted cell shifts the later ones left, and a rewrite would pad the row
-    to full width and hide that from every later reader. A header that repeats a
-    column name exits 2 as well: DictReader keeps only the last of the two.
-    So does a quote that is never closed, which would read every later row as part of
-    one cell. So does a header that lacks one of FIELDS: a misspelled ``status`` would
-    pass for a reviewer's column, and the rewrite would add an empty one beside it.
-    So does a file that is not UTF-8: Excel on a Korean Windows PC saves plain "CSV"
-    as CP949.
+    A damaged file exits 2 and stays as it is, by the rules the build reads it with
+    (``collector/review_queue.py``): a rewrite would make the damage permanent. Cells past
+    the header have no column to be written back to, and a shifted row padded to full width
+    looks sound to every later reader. All of FIELDS are required, because a misspelled
+    ``status`` would pass for a reviewer's column and the rewrite would add an empty one
+    beside it.
     """
     if not os.path.exists(path):
         return [], list(FIELDS)
-    # Excel's "CSV UTF-8" starts with a BOM, which plain utf-8 leaves glued to the first
-    # column name — `status` would read as a reviewer's column and every verdict as blank.
-    with open(path, encoding="utf-8-sig", newline="") as fh:
-        # strict: the default reader ends an open quote at the end of the file without a word.
-        reader = csv.DictReader(fh, strict=True)
-        rows, overlong, short = [], [], []
-        read_to = 0  # last line of the last complete row; line_num runs on past a bad one
-        try:
-            found = list(reader.fieldnames or [])
-            read_to = reader.line_num
-            for row in reader:
-                read_to = reader.line_num
-                rows.append(row)
-                if None in row:  # where DictReader puts the cells past the header
-                    overlong.append(str(read_to))
-                elif None in row.values():  # what DictReader fills a missing cell with
-                    short.append(str(read_to))
-        except csv.Error as exc:
-            print(f"{path}: the row after line {read_to} is not valid CSV ({exc}) — look for a\n"
-                  "double quote that is never closed. The file was left as it is.", file=sys.stderr)
-            raise SystemExit(2) from exc
-        except UnicodeDecodeError as exc:
-            print(f"{path} is not UTF-8 text ({exc}) — in Excel, save the file as\n"
-                  "\"CSV UTF-8\". The file was left as it is.", file=sys.stderr)
-            raise SystemExit(2) from exc
-    repeated = sorted({name for name in found if found.count(name) > 1})
-    if repeated:
-        print(f"{path} header repeats {', '.join(map(repr, repeated))} — give each column its own\n"
-              "name. The file was left as it is.", file=sys.stderr)
-        raise SystemExit(2)
-    missing = [name for name in FIELDS if name not in found]
-    if missing:
-        print(f"{path} has no column named {', '.join(map(repr, missing))} — check the header for a\n"
-              "misspelling or an extra space. The file was left as it is.", file=sys.stderr)
-        raise SystemExit(2)
-    if overlong:
-        print(f"{path} line {', '.join(overlong)}: more cells than the header — quote the text\n"
-              "that holds a comma. The file was left as it is.", file=sys.stderr)
-        raise SystemExit(2)
-    if short:
-        print(f"{path} line {', '.join(short)}: fewer cells than the header — put back the missing\n"
-              "cell, or the comma that stands for an empty one. The file was left as it is.",
-              file=sys.stderr)
-        raise SystemExit(2)
-    columns = list(FIELDS) + [name for name in found if name not in FIELDS]
-    return rows, columns
+    scan = scan_queue(Path(path), FIELDS)
+    if scan.damage:
+        # A file that cannot be read to its end is named before anything the readable part shows.
+        damage = next((d for d in scan.damage if d.cause), scan.damage[0])
+        names = ", ".join(map(repr, damage.found))
+        lines = ", ".join(damage.found)
+        no_column = (f"{path} has no column named {names} — check the header for a\n"
+                     "misspelling or an extra space. The file was left as it is.")
+        print({
+            "empty": no_column,
+            "repeated": f"{path} header repeats {names} — give each column its own\n"
+                        "name. The file was left as it is.",
+            "missing": no_column,
+            "not-csv": f"{path}: the row after line {lines} is not valid CSV ({damage.cause}) — "
+                       "look for a\n"
+                       "double quote that is never closed. The file was left as it is.",
+            "not-utf8": f"{path} is not UTF-8 text ({damage.cause}) — in Excel, save the file as\n"
+                        "\"CSV UTF-8\". The file was left as it is.",
+            "overlong": f"{path} line {lines}: more cells than the header — quote the text\n"
+                        "that holds a comma. The file was left as it is.",
+            "short": f"{path} line {lines}: fewer cells than the header — put back the missing\n"
+                     "cell, or the comma that stands for an empty one. The file was left as it is.",
+        }[damage.kind], file=sys.stderr)
+        raise SystemExit(2) from damage.cause
+    columns = list(FIELDS) + [name for name in scan.header if name not in FIELDS]
+    return [row for _, row in scan.rows], columns
 
 
 def write_queue(path: str, rows: list[dict], columns: list[str]) -> None:
