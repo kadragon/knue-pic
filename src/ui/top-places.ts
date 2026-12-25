@@ -21,15 +21,6 @@ import {
  * strings it can import.
  */
 
-/**
- * The heading no longer counts anything: the list grows as the reader scrolls, so a number in the
- * heading would be stale the moment it did. What is on screen and what is held back are stated
- * together, once, by the counter under the list.
- */
-export function topPlacesHeading(): string {
-  return '많이 이용한 곳';
-}
-
 export const EMPTY_MESSAGE = '이 기간에는 이용 기록이 없습니다.';
 
 /**
@@ -164,54 +155,46 @@ export function renderSparkline(buckets: MonthlyHistogram): HTMLElement {
  */
 function renderEntry(
   entry: RankedPlace,
-  onSelect?: (placeId: string) => void,
+  onSelect: (placeId: string) => void,
+  leave: () => void,
   onHighlight?: (placeId: string | null) => void,
-  leave?: () => void,
-  onSelected?: () => void,
 ): HTMLLIElement {
   const item = document.createElement('li');
   item.className = 'top-place';
   // On the row, not on the control inside it: the map highlights the row it is pointed at, and the
-  // row's own `data-place-id` is the one identifier it publishes — whether or not the list happens
-  // to be wired to a detail and therefore to have a control at all.
+  // row's own `data-place-id` is the one identifier it publishes.
   item.dataset['placeId'] = entry.place.id;
 
   const badge = document.createElement('span');
   badge.className = 'top-place-rank';
   badge.textContent = String(entry.rank);
 
-  // A native `<button>` when the list is wired to the detail card, a plain `<div>` when it is not:
-  // a control that does nothing is worse than no control, and it would still take a tab stop.
-  const body = document.createElement(onSelect ? 'button' : 'div');
+  const body = document.createElement('button');
   body.className = 'top-place-body';
-  if (body instanceof HTMLButtonElement && onSelect) {
-    body.type = 'button';
-    body.addEventListener('click', () => {
-      // Selecting is a highlight the reader made on purpose, and it outlives the pointer: `onSelected`
-      // records it and `leave` returns to it. Map-first 5 gives the selection a state of its own.
-      onSelected?.();
-      onHighlight?.(entry.place.id);
-      onSelect(entry.place.id);
-    });
-  }
+  body.type = 'button';
+  body.addEventListener('click', () => {
+    // Selecting is a highlight the reader made on purpose, and it outlives the pointer: `leave`
+    // returns to the page's selection.
+    onHighlight?.(entry.place.id);
+    onSelect(entry.place.id);
+  });
 
   // Hover and focus both, and both on the row rather than the control: the reader's attention is on
-  // the row, and `focusin`/`focusout` bubble from whatever inside it holds the focus — which is the
-  // button when the list is wired to a detail and nothing at all when it is not. A keyboard reader
-  // never hovers, so without the focus pair the map would be silent for them.
+  // the row, and `focusin`/`focusout` bubble from the button inside it. A keyboard reader never
+  // hovers, so without the focus pair the map would be silent for them.
   if (onHighlight) {
     const placeId = entry.place.id;
     item.addEventListener('mouseenter', () => onHighlight(placeId));
     item.addEventListener('focusin', () => onHighlight(placeId));
     // The two ways *off* a row go through `leave` rather than reporting `null` outright, because
     // leaving is not one thing: it may mean "nothing any more" or "the selection, still standing".
-    item.addEventListener('mouseleave', () => leave?.());
-    item.addEventListener('focusout', () => leave?.());
+    item.addEventListener('mouseleave', leave);
+    item.addEventListener('focusout', leave);
   }
 
-  // `<span>`, not `<p>`: when `onSelect` is supplied the body is a `<button>`, whose content model
-  // admits phrasing content only. `styles.css` gives both spans `display: block` so the row looks
-  // identical either way — the same shape `.place-select` uses in `search.ts`.
+  // `<span>`, not `<p>`: the body is a `<button>`, whose content model admits phrasing content
+  // only. `styles.css` gives both spans `display: block`, the same shape `.place-select` uses in
+  // `search.ts`.
   const name = document.createElement('span');
   name.className = 'top-place-name';
   name.textContent = entry.place.name;
@@ -305,7 +288,7 @@ export function setTopPlaceHighlight(container: HTMLElement, placeId: string | n
 }
 
 export interface TopPlacesOptions {
-  /** Current panel selection; standalone lists retain their local selection fallback. */
+  /** The place the detail panel shows now, or `null`. The panel owns it; the list only asks. */
   selection?: () => string | null;
   /** Rows in the first page, and in every page after it. */
   pageSize?: number;
@@ -339,10 +322,10 @@ export interface TopPlacesOptions {
 const sentinelObservers = new WeakMap<HTMLElement, IntersectionObserver>();
 
 /**
- * `onSelect` is optional: without it the list renders exactly as before, with no controls.
- *
- * `heading` is overridden by `src/ui/place-list.ts`, which names the window the reader selected —
- * 최근 1개월 / 3개월 / 6개월 / 1년 — so the heading always agrees with the pressed period button.
+ * `heading` comes from `src/ui/place-list.ts`, which names the window the reader selected —
+ * 최근 1개월 / 3개월 / 6개월 / 1년 — so the heading always agrees with the pressed period button. It
+ * counts nothing: the list grows as the reader scrolls, so a number there would be stale the moment
+ * it did. The counter under the list states what is on screen and what is held back.
  *
  * The list is paged rather than capped: `pageSize` rows are rendered, and the reader gets the rest
  * by scrolling the button into view or by pressing it. Both paths call the same `appendPage`, so
@@ -352,8 +335,8 @@ const sentinelObservers = new WeakMap<HTMLElement, IntersectionObserver>();
 export function renderTopPlaces(
   container: HTMLElement,
   result: TopPlacesResult,
-  onSelect?: (placeId: string) => void,
-  heading: string = topPlacesHeading(),
+  onSelect: (placeId: string) => void,
+  heading: string,
   options: TopPlacesOptions = {},
 ): void {
   const { pageSize = LIST_PAGE_SIZE, onVisibleChange, onHighlight } = options;
@@ -413,32 +396,21 @@ export function renderTopPlaces(
   let observer: IntersectionObserver | null = null;
 
   /**
-   * The row the reader selected, or `null`.
-   *
-   * Separate from whatever is highlighted, because selection and attention are different facts and
-   * only one of them is transient. `detail-panel.ts` focuses the detail card the instant a row
-   * is pressed, so an unconditional `focusout` cleared the highlight in the same paint that opened
-   * the card — the exact opposite of what selecting the row meant, and the pin went dark while the
-   * reader was looking at its place.
-   */
-  let selectedPlaceId: string | null = null;
-
-  /**
    * How a row is left, which is not one thing.
    *
    * With nothing selected this is "nothing is on the reader's row any more"; with a selection it is
    * "back to the selection", because that place is still the one they are looking at. Only *arriving*
    * at a row reports its own id, so pointing at a different row still moves the highlight there.
+   *
+   * Selection and attention are different facts, and only attention is transient: `detail-panel.ts`
+   * focuses the detail card the instant a row is pressed, so an unconditional `focusout` would clear
+   * the highlight in the same paint that opened the card.
    */
   function leaveRow(): void {
-    const selected = options.selection ? options.selection() : selectedPlaceId;
+    const selected = options.selection?.() ?? null;
     const focused = document.activeElement instanceof HTMLElement
       ? document.activeElement.closest<HTMLElement>('li.top-place') : null;
     onHighlight?.(selected ?? (focused && list.contains(focused) ? focused.dataset['placeId'] ?? null : null));
-  }
-
-  function selectRow(entry: RankedPlace): void {
-    selectedPlaceId = entry.place.id;
   }
 
   /**
@@ -447,38 +419,18 @@ export function renderTopPlaces(
    * Activating 더 보기 on the last page destroys the element that has focus, and a detached
    * `activeElement` drops the caret to the top of the document — the reader is thrown to the page
    * header having just asked for the rest of the list. Focus lands on the first row this page
-   * added, which is where they were reading; with no `onSelect` there is no button in the list to
-   * take it, so the counter does, and it says what just happened.
+   * added, which is where they were reading.
    */
   function keepFocusInList(firstIndexOfPage: number): void {
     if (document.activeElement !== more) return;
 
-    const row = list.children[firstIndexOfPage];
-    const target = row?.querySelector<HTMLElement>('button.top-place-body');
-    if (target) {
-      target.focus();
-      return;
-    }
-    counter.tabIndex = -1;
-    counter.focus();
+    list.children[firstIndexOfPage]?.querySelector<HTMLElement>('.top-place-body')?.focus();
   }
 
   function appendPage(): void {
     const firstIndexOfPage = rendered;
     const next = result.entries.slice(rendered, rendered + pageSize);
-    list.append(
-      ...next.map((entry) =>
-        renderEntry(
-          entry,
-          onSelect,
-          onHighlight,
-          leaveRow,
-          // The selection belongs to this row, so the closure is built here where the entry is in
-          // scope rather than passing the id down and re-deriving it.
-          () => selectRow(entry),
-        ),
-      ),
-    );
+    list.append(...next.map((entry) => renderEntry(entry, onSelect, leaveRow, onHighlight)));
     rendered += next.length;
 
     // The whole visible set, after the page has landed: `더 보기` growing the pin set is this call.

@@ -74,10 +74,9 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
   let retriedByUser = false;
 
   /**
-   * Held here rather than in the views because both are rebuilt from it: the kind decides what the
-   * list and the search are computed over, and the period decides which window the list ranks. A
-   * view that owned either would lose it on the next re-render — changing 업종 would silently throw
-   * the reader back to the default window.
+   * Held here rather than in the views because more than one of them reads each: the kind narrows
+   * the list, the search and the counts, and the period is also what the counts and a pin's detail
+   * are measured over.
    */
   let activeKind: KindSelection = null;
   /** The window the page opens on; `place-list.ts` states why it is 최근 3개월 and not another. */
@@ -236,7 +235,7 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
     const searchView = renderPlaceSearch(search, initial, (placeId) => {
       selectPlace(placeId, SEARCH_PERIOD);
     });
-    renderPlaceList(list, initial, selectPlace, {
+    const listView = renderPlaceList(list, initial, selectPlace, {
       active: activePeriod,
       onActiveChange,
       onVisibleChange,
@@ -249,9 +248,8 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
 
     /**
      * One narrowed dataset feeds both views, so the list and the search can never disagree about
-     * what is being shown. The search is updated through its handle rather than re-rendered — a
-     * rebuild would discard whatever the reader had typed — while the list is recomputed, since its
-     * ranking is derived from the set that just changed.
+     * what is being shown. Both are updated through their handles rather than re-rendered: the
+     * search keeps whatever the reader had typed, and the list keeps the window they are on.
      *
      * `selectPlace` deliberately keeps reading the *unfiltered* dataset: the detail is opened from a
      * row that was on screen, and looking the place up in the narrowed set would make a selection
@@ -263,13 +261,7 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
 
       const narrowed = filterByKind(dataset, kind);
       searchView.setDataset(narrowed);
-      renderPlaceList(list, narrowed, selectPlace, {
-        active: activePeriod,
-        onActiveChange,
-        onVisibleChange,
-        onHighlight,
-        selection: () => selectedPlaceId,
-      });
+      listView.setDataset(narrowed);
       refreshCounts();
     }
   }

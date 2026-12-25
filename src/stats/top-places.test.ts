@@ -1,20 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { SAMPLE_DATASET } from '../data/fixtures/sample-dataset';
 import type { PlaceRecord, PlacesDataset } from '../data/types';
 import { computeMonthlyHistogram, HISTOGRAM_MONTHS, histogramSpan } from './histogram';
-import { computeTopPlaces, TOP_PLACES_LIMIT } from './top-places';
-
-/**
- * The real function, counted. Whether the histogram is attached before or after the cap is not
- * observable in the returned entries — a capped result holds `limit` entries either way — so the
- * only thing that differs between the two orderings is how many times this is called. Spying is
- * what makes that difference assertable; the wrapper delegates, so every other test in this file
- * sees the genuine series.
- */
-vi.mock('./histogram', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./histogram')>();
-  return { ...actual, computeMonthlyHistogram: vi.fn(actual.computeMonthlyHistogram) };
-});
+import { computeTopPlaces } from './top-places';
 
 /**
  * Expected orders below are computed by hand from `SAMPLE_DATASET` (`docs/eval-criteria.md` §1),
@@ -112,13 +100,13 @@ describe('computeTopPlaces ordering', () => {
     expect(idsOf(dataset, '1m')).toEqual(['restaurant_000002', 'restaurant_000009']);
   });
 
-  it('caps the list at the configured limit while ranking everyone', () => {
-    const placeCount = TOP_PLACES_LIMIT + 4;
+  it('ranks everyone, with no cap', () => {
+    const placeCount = 24;
     const dataset: PlacesDataset = {
       updatedAt: '2026-07-31',
       places: Array.from({ length: placeCount }, (_, index) =>
         // Descending visit counts: `placeCount` visits for the first place down to 1 for the last.
-        // Days wrap inside July, the whole 1m window, so a limit past 31 cannot build an invalid date.
+        // Days wrap inside July, the whole 1m window, so a count past 31 cannot build an invalid date.
         place(
           `restaurant_${String(index + 1).padStart(6, '0')}`,
           Array.from({ length: placeCount - index }, (__, visit) => ({
@@ -129,19 +117,13 @@ describe('computeTopPlaces ordering', () => {
       ),
     };
 
-    const { entries } = computeTopPlaces(dataset, '1m', TOP_PLACES_LIMIT);
+    const { entries } = computeTopPlaces(dataset, '1m');
 
-    expect(entries).toHaveLength(TOP_PLACES_LIMIT);
+    // The list pages through the whole ranking as the reader scrolls, so a cap here would be a
+    // ceiling nobody could scroll past.
+    expect(entries).toHaveLength(placeCount);
     expect(entries[0]?.place.id).toBe('restaurant_000001');
-    expect(entries[TOP_PLACES_LIMIT - 1]?.rank).toBe(TOP_PLACES_LIMIT);
-
-    // No limit means the whole ranking, not a large default: the list pages through it as the
-    // reader scrolls, so a default cap would be a ceiling nobody could scroll past.
-    expect(computeTopPlaces(dataset, '1m').entries).toHaveLength(placeCount);
-  });
-
-  it('honours an explicit limit', () => {
-    expect(computeTopPlaces(SAMPLE_DATASET, '1y', 3).entries).toHaveLength(3);
+    expect(entries.at(-1)?.rank).toBe(placeCount);
   });
 });
 
@@ -200,7 +182,7 @@ describe('computeTopPlaces rank delta', () => {
     expect(byId.get('restaurant_000002')?.rankDelta).toBeNull();
   });
 
-  it('compares against the whole prior ranking, not only the visible cap', () => {
+  it('compares against the whole prior ranking', () => {
     const dataset: PlacesDataset = {
       updatedAt: '2026-07-31',
       places: [
@@ -250,25 +232,5 @@ describe('computeTopPlaces trend chart', () => {
     for (const entry of result.entries) {
       expect(histogramSpan(entry.histogram)).toEqual(result.chartedSpan);
     }
-  });
-
-  it('charts only as many places as the cap kept', () => {
-    const charted = vi.mocked(computeMonthlyHistogram);
-
-    charted.mockClear();
-    const uncapped = computeTopPlaces(SAMPLE_DATASET, '1y');
-    const uncappedCalls = charted.mock.calls.length;
-
-    charted.mockClear();
-    const capped = computeTopPlaces(SAMPLE_DATASET, '1y', 2);
-    const cappedCalls = charted.mock.calls.length;
-
-    // Counting calls, not entries: `capped.entries` is 2 long under either ordering, so an
-    // assertion over the returned array cannot tell "attached after the slice" from "attached
-    // before it". The call count is the only place the two differ.
-    expect(uncapped.entries.length).toBeGreaterThan(2);
-    expect(uncappedCalls).toBe(uncapped.entries.length);
-    expect(cappedCalls).toBe(2);
-    expect(capped.entries).toHaveLength(2);
   });
 });

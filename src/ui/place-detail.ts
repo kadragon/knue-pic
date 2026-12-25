@@ -26,8 +26,6 @@ import {
 
 export const DETAIL_HEADING = '선택한 곳';
 
-export const DETAIL_EMPTY_MESSAGE = '목록에서 장소를 선택하면 이용 횟수를 확인할 수 있습니다.';
-
 /**
  * Names the span the bars actually cover. Derived from the buckets rather than fixed so the
  * heading can never state a span the chart does not draw.
@@ -288,11 +286,7 @@ export interface PlaceDetail {
   histogram: MonthlyHistogram;
 }
 
-/** `null` renders the placeholder — the card is always on the page, empty until a place is picked. */
-export function renderPlaceDetail(
-  container: HTMLElement,
-  detail: PlaceDetail | null,
-): void {
+export function renderPlaceDetail(container: HTMLElement, detail: PlaceDetail): void {
   const section = document.createElement('section');
   section.className = 'place-detail';
   // Not in the tab order, but focusable programmatically: `bootstrap.ts` moves focus here after a
@@ -302,15 +296,6 @@ export function renderPlaceDetail(
   const heading = document.createElement('h2');
   heading.textContent = DETAIL_HEADING;
   section.append(heading);
-
-  if (detail === null) {
-    const empty = document.createElement('p');
-    empty.className = 'place-detail-empty';
-    empty.textContent = DETAIL_EMPTY_MESSAGE;
-    section.append(empty);
-    container.replaceChildren(section);
-    return;
-  }
 
   const { place, stats, basis, histogram } = detail;
 
