@@ -132,7 +132,7 @@ describe('renderPlaceList', () => {
     expect(root.querySelector('.place-list-body h2')?.textContent).toBe(listHeading('1y'));
   });
 
-  it('reports a switch, so a re-render can reopen where the reader was', () => {
+  it('reports a switch to the page', () => {
     const root = document.createElement('div');
     const onActiveChange = vi.fn();
 
@@ -144,24 +144,34 @@ describe('renderPlaceList', () => {
 
   it('keeps the reader on their window when the dataset narrows under them', () => {
     const root = document.createElement('div');
-    let active = DEFAULT_PERIOD;
-    const options = {
-      get active() {
-        return active;
-      },
-      onActiveChange: (period: typeof active) => {
-        active = period;
-      },
-    };
+    const onSelect = vi.fn();
+    const list = renderPlaceList(root, SAMPLE_DATASET, onSelect);
+    const tab = root.querySelector<HTMLButtonElement>('.period-tab[data-period="1y"]');
+    tab?.click();
 
-    renderPlaceList(root, SAMPLE_DATASET, vi.fn(), options);
-    root.querySelector<HTMLButtonElement>('.period-tab[data-period="1y"]')?.click();
-    // What the global 업종 filter does: same container, fewer places.
-    renderPlaceList(root, filterByKind(SAMPLE_DATASET, 'cafe'), vi.fn(), options);
+    // What the global 업종 filter does: fewer places, the same selector.
+    list.setDataset(filterByKind(SAMPLE_DATASET, 'cafe'));
 
     // Resetting to the default here would move the reader to a window they never asked for.
     expect(pressed(root)).toBe('1y');
+    expect(root.querySelector('.period-tab[data-period="1y"]')).toBe(tab);
     expect(root.querySelector('.place-list-body h2')?.textContent).toBe(listHeading('1y'));
+    expect(root.textContent).toContain('청람카페');
+    expect(root.textContent).not.toContain('한밭식당');
+
+    root.querySelector<HTMLButtonElement>('.top-place-body')?.click();
+    expect(onSelect).toHaveBeenCalledWith(expect.stringMatching(/^restaurant_/), '1y');
+  });
+
+  it('switches the window over the narrowed dataset, not the one it opened on', () => {
+    const root = document.createElement('div');
+    const list = renderPlaceList(root, SAMPLE_DATASET, vi.fn());
+
+    list.setDataset(filterByKind(SAMPLE_DATASET, 'cafe'));
+    root.querySelector<HTMLButtonElement>('.period-tab[data-period="1y"]')?.click();
+
+    expect(root.textContent).toContain('청람카페');
+    expect(root.textContent).not.toContain('한밭식당');
   });
 
   it('ranks only the places the narrowed dataset contains', () => {

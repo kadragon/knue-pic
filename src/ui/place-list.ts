@@ -78,18 +78,12 @@ function renderTabs(active: Period, onSelect: (period: Period) => void): HTMLEle
   return group;
 }
 
-/**
- * How a re-render keeps the reader where they were.
- *
- * The page-wide 업종 filter narrows the dataset the list is computed from, so a kind change rebuilds
- * it. Rebuilding with the default period would silently move the reader from the window they chose
- * back to 최근 3개월. `active` carries their selection across the rebuild; `onActiveChange` is how
- * the caller learns of a switch it did not make.
- */
 export interface PlaceListOptions {
   /** Reads the responsive detail view's live selection instead of retaining a pressed row. */
   selection?: () => string | null;
+  /** The window to open on. */
   active?: Period;
+  /** How the caller learns of a switch it did not make. */
   onActiveChange?: (period: Period) => void;
   /**
    * Passed straight to `renderTopPlaces`: the rows on screen, whole, every time the list pages in.
@@ -103,8 +97,17 @@ export interface PlaceListOptions {
   onHighlight?: (placeId: string | null) => void;
 }
 
+/** How the page-wide 업종 filter narrows the list, the same way it narrows the search. */
+export interface PlaceListHandle {
+  /**
+   * Ranks `next` in the window the reader is on. The selector stands, and the list refills the same
+   * container, which is what lets `renderTopPlaces` let go of the list it replaces.
+   */
+  setDataset: (next: PlacesDataset) => void;
+}
+
 /**
- * Renders the selector once and the list once per selected period.
+ * Renders the selector once, and the list once per selected period or narrowed dataset.
  *
  * The list is computed over the *whole* ranking rather than a visible cap: `renderTopPlaces` pages
  * through it as the reader scrolls, so a cap applied here would be a ceiling the reader could never
@@ -115,7 +118,7 @@ export function renderPlaceList(
   dataset: PlacesDataset,
   onSelect: (placeId: string, basis: Period) => void,
   options: PlaceListOptions = {},
-): void {
+): PlaceListHandle {
   const {
     active = DEFAULT_PERIOD,
     onActiveChange,
@@ -128,10 +131,13 @@ export function renderPlaceList(
   const cell = document.createElement('div');
   cell.className = 'place-list-body';
 
-  function fill(period: Period): void {
+  let current = dataset;
+  let period = active;
+
+  function fill(): void {
     renderTopPlaces(
       cell,
-      computeTopPlaces(dataset, period),
+      computeTopPlaces(current, period),
       (placeId) => {
         onSelect(placeId, period);
       },
@@ -140,13 +146,21 @@ export function renderPlaceList(
     );
   }
 
-  const tabs = renderTabs(active, (period) => {
-    markActivePeriod(section, period);
-    fill(period);
-    onActiveChange?.(period);
+  const tabs = renderTabs(active, (next) => {
+    period = next;
+    markActivePeriod(section, next);
+    fill();
+    onActiveChange?.(next);
   });
 
   section.append(tabs, cell);
   container.replaceChildren(section);
-  fill(active);
+  fill();
+
+  return {
+    setDataset(next: PlacesDataset): void {
+      current = next;
+      fill();
+    },
+  };
 }

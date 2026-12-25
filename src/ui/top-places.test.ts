@@ -315,7 +315,7 @@ describe('renderTopPlaces', () => {
       container.querySelector<HTMLButtonElement>('.top-places-more-button')?.click();
       expect(calls).toEqual(['observe', 'unobserve', 'observe']);
 
-      // Same container, fresh render — what `renderPlaceList` does on every 업종 change.
+      // Same container, fresh render — what `renderPlaceList` does on every period or 업종 change.
       calls.length = 0;
       renderTopPlaces(container, result, vi.fn(), HEADING, { pageSize: 2 });
       expect(calls).toEqual(['disconnect', 'observe']);
