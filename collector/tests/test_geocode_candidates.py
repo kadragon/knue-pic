@@ -281,6 +281,21 @@ def test_an_alias_value_that_is_not_a_name_exits_2(tmp_path, capsys, value):
     assert captured.out == ""
 
 
+@pytest.mark.parametrize("spelling", ["가게", " 가게 ", unicodedata.normalize("NFD", "가게")])
+def test_a_self_alias_exits_2_with_a_message(tmp_path, capsys, spelling):
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text(json.dumps({spelling: "가게", "가계": "가게"}), encoding="utf-8")
+
+    assert gc.report(str(csv_path), str(aliases)) == 2
+    captured = capsys.readouterr()
+    assert str(aliases) in captured.err
+    assert "'가게'" in captured.err
+    assert "'가계'" not in captured.err
+    assert captured.out == ""
+
+
 # --- writing the queue ------------------------------------------------------
 
 

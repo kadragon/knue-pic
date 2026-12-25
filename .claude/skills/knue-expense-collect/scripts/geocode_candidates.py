@@ -402,6 +402,11 @@ def report(csv_path: str, aliases_path: str) -> int:
                   "each spelling takes one canonical name, as non-empty text", file=sys.stderr)
             return 2
         aliases = {_join_name(name): _join_name(target) for name, target in loaded.items()}
+        to_self = [name for name, target in aliases.items() if name == target]
+        if to_self:
+            print(f"{aliases_path}: {', '.join(map(repr, to_self))} is aliased to itself — remove the\n"
+                  "entry; a canonical name needs none of its own", file=sys.stderr)
+            return 2
 
     if not clusters:
         print(f"No same-coordinate clusters among the approved rows in {csv_path}.")
