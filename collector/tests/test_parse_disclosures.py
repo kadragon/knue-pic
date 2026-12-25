@@ -1,4 +1,4 @@
-"""Stage 2's shared-receipt split.
+"""Stage 2's shared receipts and repeated tables.
 
 A 사용처 cell naming two shops used to be dropped whole, one visit at a time.
 It is split here rather than in stage 3 because ``build_places.py`` joins a
@@ -12,6 +12,8 @@ counting toward the divisor even though they publish nothing.
 """
 
 from __future__ import annotations
+
+import pytest
 
 from collector.tests.skill_scripts import load_skill_script
 
@@ -45,3 +47,26 @@ def test_row_naming_no_venue_at_all_is_dropped():
 def test_remainder_is_dropped_rather_than_handed_to_a_venue():
     # 3 ways of 100 is 33 each; the leftover won belongs to no venue.
     assert pd.split_venues("가, 나, 다", 100) == [("가", 33), ("나", 33), ("다", 33)]
+
+
+@pytest.mark.parametrize(("venue", "share"), [("Shop", 1000), ("Shop, Shop", 500)])
+@pytest.mark.parametrize(("attachments", "kept", "dropped"), [
+    ([(1,)], 1, 0),       # One visit per venue in a single row.
+    ([(2,)], 2, 0),       # Two identical payments in one sheet.
+    ([(1,), (1,)], 1, 1),  # One table attached twice.
+    ([(2,), (2,)], 2, 2),  # Both attachments contain both payments.
+    ([(1, 2)], 2, 1),      # A second sheet adds one more payment.
+])
+def test_equal_visits_per_table(monkeypatch, attachments, kept, dropped, venue, share):
+    row = {"date": "2026-01-01", "venue": venue, "amount": 1000, "purpose": "Lunch"}
+
+    def read_tables(path, year, month):
+        return [pd.Table(str(i), [row] * count, {})
+                for i, count in enumerate(attachments[int(path)])]
+
+    monkeypatch.setattr(pd, "read_tables", read_tables)
+    files = [{"filename": str(i), "path": str(i)} for i in range(len(attachments))]
+    post = {"nttNo": 1, "department": "Test", "files": files}
+    reading = pd.read_post(post, "", 2026, 1)
+    assert [(t["venue"], t["amount"]) for t in reading.transactions] == [("Shop", share)] * kept
+    assert reading.duplicates == dropped
