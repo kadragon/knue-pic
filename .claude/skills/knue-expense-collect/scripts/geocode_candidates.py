@@ -32,6 +32,12 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
+
+# Run as a script, only this directory is importable; `collector` sits at the repository root.
+sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
+from collector.build_places import load_aliases  # noqa: E402
+from collector.validate import DatasetUnusable  # noqa: E402
 
 # The 검색 API moved to NAVER Cloud Platform's NAVER API HUB, which changed both
 # the host and the auth header names. Keys issued on the old NAVER Developers
@@ -375,38 +381,14 @@ def report(csv_path: str, aliases_path: str) -> int:
     rows, _ = load_existing(csv_path)
     clusters = coordinate_clusters(rows)
 
-    aliases: dict[str, str] = {}
-    if os.path.exists(aliases_path):
-        # An unreadable map stops the run instead of falling back to {}: --report
-        # reads it to decide which clusters are already settled, so an empty map
-        # would re-propose every merge the reviewer has already made.
-        try:
-            with open(aliases_path, encoding="utf-8") as fh:
-                loaded = json.load(fh)
-        except UnicodeDecodeError as exc:
-            print(f"{aliases_path} is not UTF-8 text ({exc}) — save the file as UTF-8",
-                  file=sys.stderr)
-            return 2
-        except (OSError, json.JSONDecodeError) as exc:
-            print(f"{aliases_path} could not be read as JSON ({exc}) — fix it or pass\n"
-                  "--aliases with the right path", file=sys.stderr)
-            return 2
-        if not isinstance(loaded, dict):
-            print(f"{aliases_path} is not a JSON object — --aliases takes a "
-                  '{"spelling": "canonical name"} map', file=sys.stderr)
-            return 2
-        unusable = [name for name, target in loaded.items()
-                    if not isinstance(target, str) or not _join_name(target)]
-        if unusable:
-            print(f"{aliases_path}: the value of {', '.join(map(repr, unusable))} is not a name —\n"
-                  "each spelling takes one canonical name, as non-empty text", file=sys.stderr)
-            return 2
-        aliases = {_join_name(name): _join_name(target) for name, target in loaded.items()}
-        to_self = [name for name, target in aliases.items() if name == target]
-        if to_self:
-            print(f"{aliases_path}: {', '.join(map(repr, to_self))} is aliased to itself — remove the\n"
-                  "entry; a canonical name needs none of its own", file=sys.stderr)
-            return 2
+    # The build's own loader, so both apply the same rules to the file itself.
+    # An unusable map stops the run instead of falling back to {}: that would re-propose
+    # every merge the reviewer has already made.
+    try:
+        aliases = load_aliases(Path(aliases_path))
+    except DatasetUnusable as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
     targets = set(aliases.values())
     # The build stops on a target that no approved row carries, wherever its spellings are.
