@@ -15,11 +15,16 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import subprocess
+import sys
 import unicodedata
 
 import pytest
 
-from collector.tests.skill_scripts import load_skill_script
+from collector.build_places import load_aliases, load_approved
+from collector.tests.skill_scripts import load_skill_script, skill_script_path
+from collector.validate import DatasetUnusable
 
 gc = load_skill_script("geocode_candidates")
 
@@ -321,6 +326,69 @@ def test_a_self_alias_exits_2_with_a_message(tmp_path, capsys, spelling):
     assert "'가게'" in captured.err
     assert "'가계'" not in captured.err
     assert captured.out == ""
+
+
+@pytest.mark.parametrize(("content", "named"), [
+    pytest.param('{"가게": "나게", "가계": "나게", "나게": "다게"}', ["'가게'", "'나게'"], id="chain"),
+    pytest.param('{"가게": "나게", "나게": "가게"}', ["'가게'", "'나게'"], id="cycle"),
+    pytest.param('{"  ": "가게"}', ["'  '", "'가게'"], id="blank-spelling"),
+    pytest.param('{"": "가게"}', ["''", "'가게'"], id="empty-spelling"),
+    pytest.param('{"가계": "  "}', ["'가계'"], id="blank-target"),
+    pytest.param('{"가계": null}', ["'가계'"], id="target-not-text"),
+    pytest.param('{" 가게": "가게"}', ["'가게'"], id="self-alias"),
+    pytest.param('["가계", "가게"]', [], id="not-an-object"),
+    pytest.param('{"가계": "가게"', [], id="truncated"),
+    pytest.param('{"가계": "가게"}'.encode("cp949"), ["UTF-8"], id="cp949"),
+    pytest.param('{"가계": "가게"}'.encode("utf-8-sig"), [], id="byte-order-mark"),
+])
+def test_the_report_refuses_every_alias_file_the_build_refuses(tmp_path, capsys, content, named):
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계"), _row("나게", lat="36.7"),
+                          _row("다게", lat="36.8")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
+
+    with pytest.raises(DatasetUnusable) as refusal:
+        load_aliases(aliases)
+
+    assert gc.report(str(csv_path), str(aliases)) == 2
+    captured = capsys.readouterr()
+    assert captured.err.strip() == str(refusal.value)
+    for text in [str(aliases), *named]:
+        assert text in captured.err
+    assert captured.out == ""
+
+
+def test_the_report_names_the_unapproved_target_the_build_refuses(tmp_path, capsys):
+    # The one alias rule that needs the queue, so the build checks it in `load_approved`. The
+    # report names the target and goes on: approving its row may be the next step of the review.
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게", address="청주시"), _row("나게", status="pending")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text('{"가게": "나게"}', encoding="utf-8")
+
+    with pytest.raises(DatasetUnusable, match="'나게', which is on no approved row"):
+        load_approved(csv_path, load_aliases(aliases))
+
+    assert gc.report(str(csv_path), str(aliases)) == 0
+    out = capsys.readouterr().out
+    assert "merges into '나게'" in out
+    assert "nothing to decide" not in out
+
+
+def test_the_report_runs_as_a_script_outside_the_repository(tmp_path):
+    # Under pytest `collector` is importable anyway; only a real run shows the script finds it.
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계")])
+
+    run = subprocess.run(
+        [sys.executable, str(skill_script_path("geocode_candidates")), "--report",
+         "--csv", str(csv_path), "--aliases", str(tmp_path / "absent.json")],
+        cwd=tmp_path, capture_output=True, encoding="utf-8",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+
+    assert run.returncode == 0, run.stderr
+    assert "awaiting a merge decision" in run.stdout
 
 
 # --- writing the queue ------------------------------------------------------

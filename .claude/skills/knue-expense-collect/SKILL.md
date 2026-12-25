@@ -177,6 +177,8 @@ A cluster collapses to the trailing count only when all of its spellings resolve
 canonical name, and that name is on an approved row. Names that are each mapped but to *different*
 canonicals still print — that is one coordinate publishing as two places, which is precisely the
 case worth seeing. A target on no approved row is named first, because the build stops on it.
+An alias file the build cannot use — a chain, a self-alias, a blank name — ends the report with exit 2
+and the build's own message.
 It reads the committed queue only — no month, no credentials, no network — and it never writes:
 merging stays the reviewer's call, because one coordinate really can hold two businesses.
 

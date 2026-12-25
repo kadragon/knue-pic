@@ -288,7 +288,11 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
 def read_json(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError) as cause:
+    except UnicodeDecodeError as cause:
+        # A Korean Windows editor saves "ANSI" text as CP949.
+        raise DatasetUnusable(
+            f"{path} is not UTF-8 text ({cause}) — save the file as UTF-8") from cause
+    except (OSError, ValueError) as cause:
         raise DatasetUnusable(f"{path} could not be read as JSON: {cause}") from cause
 
 
