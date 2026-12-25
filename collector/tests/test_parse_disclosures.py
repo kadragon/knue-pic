@@ -49,14 +49,16 @@ def test_remainder_is_dropped_rather_than_handed_to_a_venue():
     assert pd.split_venues("가, 나, 다", 100) == [("가", 33), ("나", 33), ("다", 33)]
 
 
+@pytest.mark.parametrize(("venue", "share"), [("Shop", 1000), ("Shop, Shop", 500)])
 @pytest.mark.parametrize(("attachments", "kept", "dropped"), [
+    ([(1,)], 1, 0),       # One visit per venue in a single row.
     ([(2,)], 2, 0),       # Two identical payments in one sheet.
     ([(1,), (1,)], 1, 1),  # One table attached twice.
     ([(2,), (2,)], 2, 2),  # Both attachments contain both payments.
     ([(1, 2)], 2, 1),      # A second sheet adds one more payment.
 ])
-def test_equal_visits_per_table(monkeypatch, attachments, kept, dropped):
-    row = {"date": "2026-01-01", "venue": "Shop", "amount": 1000, "purpose": "Lunch"}
+def test_equal_visits_per_table(monkeypatch, attachments, kept, dropped, venue, share):
+    row = {"date": "2026-01-01", "venue": venue, "amount": 1000, "purpose": "Lunch"}
 
     def read_tables(path, year, month):
         return [pd.Table(str(i), [row] * count, {})
@@ -66,5 +68,5 @@ def test_equal_visits_per_table(monkeypatch, attachments, kept, dropped):
     files = [{"filename": str(i), "path": str(i)} for i in range(len(attachments))]
     post = {"nttNo": 1, "department": "Test", "files": files}
     reading = pd.read_post(post, "", 2026, 1)
-    assert len(reading.transactions) == kept
+    assert [(t["venue"], t["amount"]) for t in reading.transactions] == [("Shop", share)] * kept
     assert reading.duplicates == dropped

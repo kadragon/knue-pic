@@ -170,7 +170,8 @@ def split_venues(venue: str, amount: int) -> list[tuple[str, int]]:
     if not named:
         return []
     share = amount // (len(named) + unnamed)
-    return [(name, share) for name in named]
+    # Repeated names still divide the receipt, but each venue keeps only one share.
+    return [(name, share) for name in dict.fromkeys(named)]
 
 
 def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
