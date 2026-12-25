@@ -3,11 +3,8 @@ import { SAMPLE_DATASET } from '../data/fixtures/sample-dataset';
 import type { PlaceRecord } from '../data/types';
 import type { FakeNaverApi } from './fake-naver-api';
 import { createFakeNaverApi } from './fake-naver-api';
+import { clusterLabel, clusterMarkup, dotLabel, pinLabelMarkup } from './page-markers';
 import {
-  clusterLabel,
-  clusterMarkup,
-  dotLabel,
-  pinLabelMarkup,
   renderPageMap,
   resetAuthFailureState,
   type PageMapHandle,

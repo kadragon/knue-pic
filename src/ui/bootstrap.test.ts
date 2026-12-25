@@ -704,6 +704,65 @@ describe('bootstrap page map', () => {
       expect(placeId).toBeTruthy();
     });
 
+    it('keeps the new window on the pins when a page the old list was owed arrives late', async () => {
+      // `disconnect()` stops an observer watching; it does not take back an entry already queued, and
+      // WebKit delivers one afterwards (2026-12-25). So a reader who scrolls the button into view and
+      // changes the window in the same moment can still have the old list asked for its next page.
+      const deliver: (() => void)[] = [];
+      class FakeObserver {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          deliver.push(() => { callback([{ isIntersecting: true }]); });
+        }
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      }
+      vi.stubGlobal('IntersectionObserver', FakeObserver);
+      try {
+        // Twelve places, two pages. Over 3 months they rank 1 to 12; over the last one, 12 to 1.
+        const places = Array.from({ length: 12 }, (_, index): PlaceRecord => ({
+          ...SAMPLE_DATASET.places[0]!,
+          id: `restaurant_${String(index + 1).padStart(6, '0')}`,
+          name: `가게${index + 1}`,
+          transactions: [
+            ...Array.from({ length: index + 1 }, () => ({ date: '2026-07-15', amount: 10000 })),
+            ...Array.from({ length: 2 * (12 - index) }, () => ({ date: '2026-06-01', amount: 10000 })),
+          ],
+        }));
+        const root = document.createElement('div');
+        const api = createFakeNaverApi();
+        await bootstrap(root, {
+          load: () => Promise.resolve({ updatedAt: '2026-07-31', places }),
+          ...mapOptions(api),
+        });
+        await flush();
+        const rows = () => [...root.querySelectorAll('li.top-place')].map((row) => [
+          row.querySelector('.top-place-name')?.textContent,
+          row.querySelector('.top-place-rank')?.textContent,
+        ]);
+        const pins = () => api.markers
+          .filter((marker) => marker.icon?.content.includes('page-map-pin'))
+          .map((marker) => [marker.title, />(\d+)</.exec(marker.icon?.content ?? '')?.[1]])
+          .sort((a, b) => Number(a[1]) - Number(b[1]));
+        expect(rows()[0]).toEqual(['가게1', '1']);
+
+        periodTab(root, periodLabel('1m'))?.click();
+        expect(deliver).toHaveLength(2);
+        deliver[0]?.();
+
+        expect(rows()).toHaveLength(10);
+        expect(rows()[0]).toEqual(['가게12', '1']);
+        expect(pins()).toEqual(rows());
+
+        // The list on screen still pages when its own button comes into view.
+        deliver[1]?.();
+        expect(rows()).toHaveLength(12);
+        expect(pins()).toEqual(rows());
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('highlights the mobile page map from the row', async () => {
       const root = document.createElement('div');
       const api = createFakeNaverApi();

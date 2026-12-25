@@ -6,8 +6,8 @@ import type { FitBoundsOptions, NaverMap, NaverMapsApi } from './naver-api';
  *
  * The page map tells this module what happened — the set changed, a cluster was opened, `학교로` was
  * pressed, the detail opened or closed, the cover moved — and the camera decides whether the view
- * moves now, later or not at all. Every "later" is kept here, so the marker code in `./place-map.ts`
- * never has to know what an event leaves owed.
+ * moves now, later or not at all. Every "later" is kept here, so neither `./place-map.ts` nor
+ * `./page-markers.ts` ever has to know what an event leaves owed.
  */
 
 /**

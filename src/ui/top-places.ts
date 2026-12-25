@@ -483,10 +483,14 @@ export function renderTopPlaces(
   // before attaching it, and silently leaves that list with no auto-paging at all. The invariant is
   // what the guard rests on; do not re-derive it from whichever caller happens to exist today.
   if (rendered < total && typeof IntersectionObserver !== 'undefined') {
-    observer = new IntersectionObserver((entries) => {
+    const watching = new IntersectionObserver((entries) => {
+      // An entry queued before the list was replaced can still arrive after `disconnect()`. Paging
+      // then would report the old list's rows, and the map would print ranks no row shows.
+      if (sentinelObservers.get(container) !== watching) return;
       if (entries.some((entry) => entry.isIntersecting)) appendPage();
     });
-    observer.observe(more);
-    sentinelObservers.set(container, observer);
+    observer = watching;
+    sentinelObservers.set(container, watching);
+    watching.observe(more);
   }
 }
