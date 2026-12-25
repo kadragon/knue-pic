@@ -42,8 +42,8 @@ src/                  # web app; browser-only code
                       #   the shortened address the list displays and search matches
                       #   (short-address.ts)
   map/                # loader.ts (script injection), naver-api.ts (hand-written API types),
-                      #   place-map.ts (the page map's numbered pins and neutral dots,
-                      #   §38 fallback; reusable single-place renderer),
+                      #   place-map.ts (mounts the page map; §38 fallback),
+                      #   page-markers.ts (what it draws: pins, dots, clusters, which one is lit),
                       #   camera.ts (where that map looks: framing, campus, focus, what is owed),
                       #   cluster.ts (pure: which dots one `N곳` marker stands in for),
                       #   wheel-zoom.ts (canvas-only wheel normalization and rate limiting)
@@ -98,7 +98,7 @@ when the script lands, and centres it on the selected place through `PageMapHand
   with the same neutral dot. The pin's
   number is therefore not derived here — `src/ui/` hands the map a list of `{ place, label? }`,
   where `label` is the rank string that row already printed (`PageMapPlace` in
-  `src/map/place-map.ts`), and the module ranks nothing of its own: it has no window, no filter and
+  `src/map/page-markers.ts`), and the module ranks nothing of its own: it has no window, no filter and
   no ranking to rank over. So there is nothing here for a statistic to answer, and `CAMPUS_ORIGIN`,
   the filtered set and the labels all cross from `src/ui/` as arguments rather than as imports.
 - The map script is the app's only third-party runtime input, and it is optional: `loadNaverMaps`

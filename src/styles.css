@@ -1309,7 +1309,7 @@ button.top-place-body,
  * Several dots that would stack at this zoom, drawn as one: how many places, never how often.
  *
  * A pill rather than a circle and `N곳` rather than a bare number, so it cannot be read as a pin's
- * rank. One box for every count (`src/map/place-map.ts` → `CLUSTER_WIDTH`), for the reason the pin
+ * rank. One box for every count (`src/map/page-markers.ts` → `CLUSTER_WIDTH`), for the reason the pin
  * keeps one size. The dot's ring and shadow, because it stands for dots.
  */
 .page-map-cluster {
@@ -1360,7 +1360,7 @@ button.top-place-body,
 /*
  * The pin for the row the reader is on.
  *
- * A `data-`-stamped class and nothing else: `src/map/place-map.ts` decides *which* pin is lit and
+ * A `data-`-stamped class and nothing else: `src/map/page-markers.ts` decides *which* pin is lit and
  * never what lit looks like — the same rule the 거리 밴드 and 업종 palettes are held to. Inverted
  * rather than tinted, because a hue change would read as a different kind of place and the only fact
  * here is "this is the one you are looking at".
