@@ -1,4 +1,4 @@
-import type { Period } from '../data/types';
+import { PERIODS, type Period } from '../data/types';
 import { renderPlaceDetail, type PlaceDetail } from './place-detail';
 
 export interface DetailPanelOptions {
@@ -25,9 +25,9 @@ function selectionState(placeId: string): { basis?: Period; fromList: boolean } 
   if (typeof state !== 'object' || state === null) return { fromList: false };
   const route = state as Record<string, unknown>;
   if (route['placeId'] !== placeId) return { fromList: false };
-  const basis = route['basis'];
+  const basis = PERIODS.find((period) => period === route['basis']);
   return {
-    ...(basis === '1m' || basis === '3m' || basis === '6m' || basis === '1y' ? { basis } : {}),
+    ...(basis ? { basis } : {}),
     fromList: route['fromList'] === true,
   };
 }

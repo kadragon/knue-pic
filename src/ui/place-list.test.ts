@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_DATASET } from '../data/fixtures/sample-dataset';
 import { filterByKind } from '../stats/search';
 import { EMPTY_MESSAGE, LIST_PAGE_SIZE } from './top-places';
-import { PERIOD_ORDER } from './period-labels';
 import {
   DEFAULT_PERIOD,
   PERIOD_TABS,
@@ -41,7 +40,6 @@ describe('renderPlaceList', () => {
     expect(tabs.map((tab) => tab.dataset['period'])).toEqual(PERIOD_TABS);
     // The literal order, not just the membership: every other assertion here is derived from
     // `PERIOD_TABS` itself, so reordering it would keep them all green while moving the selector.
-    expect(PERIOD_TABS).toEqual(PERIOD_ORDER);
     expect(PERIOD_TABS).toEqual(['1m', '3m', '6m', '1y']);
   });
 

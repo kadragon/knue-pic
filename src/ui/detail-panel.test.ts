@@ -182,6 +182,22 @@ describe('panel detail and URL selection', () => {
     expect(reloaded.root.querySelector('.place-detail-period')?.textContent).toContain('최근 1년');
   });
 
+  it('asks for the window the history entry recorded, whichever it is, and for none it cannot read', () => {
+    const id = SAMPLE_DATASET.places[0]!.id;
+    const resolve = vi.fn(() => null);
+    const handle = createDetailPanel(document.createElement('div'), [], { resolve, onSelection: vi.fn() });
+
+    for (const basis of ['1m', '3m', '6m', '1y', '2y', 3, undefined]) {
+      history.replaceState({ knuePickDetail: { placeId: id, basis, fromList: true } }, '', `#place=${id}`);
+      handle.syncHash();
+    }
+    handle.release();
+
+    expect(resolve.mock.calls).toEqual([
+      [id, '1m'], [id, '3m'], [id, '6m'], [id, '1y'], [id, undefined], [id, undefined], [id, undefined],
+    ]);
+  });
+
   it('lights the selected pin when a shared URL mounts its page map', async () => {
     const place = SAMPLE_DATASET.places[0]!;
     navigate(`#place=${place.id}`);

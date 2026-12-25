@@ -16,11 +16,3 @@ export const PERIOD_LABELS: Record<Period, string> = {
   '1y': '최근 1년',
 };
 
-/**
- * The order the selector lists its windows in: shortest first, so the reader scans widening.
- *
- * Every `Period` appears exactly once — the selector *is* the set of windows the page measures, so
- * a period missing here is a window the reader has no way to reach.
- */
-export const PERIOD_ORDER: Period[] = ['1m', '3m', '6m', '1y'];
-

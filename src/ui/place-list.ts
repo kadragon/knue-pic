@@ -1,6 +1,6 @@
-import type { Period, PlacesDataset } from '../data/types';
+import { PERIODS, type Period, type PlacesDataset } from '../data/types';
 import { computeTopPlaces } from '../stats/top-places';
-import { PERIOD_LABELS, PERIOD_ORDER } from './period-labels';
+import { PERIOD_LABELS } from './period-labels';
 import { renderTopPlaces, type VisibleRankedPlace } from './top-places';
 
 /**
@@ -16,8 +16,11 @@ import { renderTopPlaces, type VisibleRankedPlace } from './top-places';
  * the rows — this module owns the selector, the heading and nothing else.
  */
 
-/** The order the selector lists its windows in: shortest first, so the reader scans widening. */
-export const PERIOD_TABS: Period[] = PERIOD_ORDER;
+/**
+ * The selector offers every window, shortest first, so the reader scans widening. It *is* the set of
+ * windows the page measures: a period missing here is one the reader has no way to reach.
+ */
+export const PERIOD_TABS: readonly Period[] = PERIODS;
 
 /**
  * The window the page opens on.
