@@ -124,6 +124,8 @@ the log. After each run, check and report:
   fund such as 국립대학육성사업 is its own post, not a correction) and which departments were skipped.
 - **Stage 2** — every `no rows for target month` line. Old-month sheets bundled in the same file
   are expected; a *current* department reporting zero is not, and means the layout changed.
+  Also every row under `rows left out without a readable date`: open the post at that row. Each may
+  be a real visit the dataset loses, and stage 2 never guesses the date.
 - **Stage 3** — the multi-venue rows it dropped. Each one is a real visit the dataset loses.
   If a month has many, raise it rather than absorbing it.
 - **Stage 4** — the `no geocoding hit`, `outside 청주/세종/공주/대전`, and `non-food category`
@@ -206,7 +208,8 @@ can tell "the site changed" apart from "my code is wrong". Stage 4 took about 40
   name or the post title: 2026-07's 교육연구원 post is titled "2025년 7월".
 - Dates appear in twelve-plus spellings including Excel serials (`46212`), `20260701` as a number,
   and `7.13.` with no year. A blank 사용일자 under a filled row is a merged cell, and stage 2
-  carries the previous date forward — dropping those rows loses real visits.
+  carries the previous date forward — dropping those rows loses real visits. A cell holding a date
+  stage 2 cannot read (`20206-07-23`) takes no date from above; the row is left out and named.
 - 비서실 (총장 업무추진비) publishes no `사용처` column at all, so no place can be derived from it.
   Stage 1 skips it by name and says so.
 

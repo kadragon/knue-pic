@@ -175,10 +175,11 @@ def split_venues(venue: str, amount: int) -> list[tuple[str, int]]:
 
 
 def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
-                    year: int, month: int) -> tuple[list[dict], int, int]:
+                    year: int, month: int) -> tuple[list[dict], int, int, list[dict]]:
     out: list[dict] = []
     off_month = 0
     carried = 0
+    undated: list[dict] = []
     previous: dt.date | None = None
     for offset, row in enumerate(rows[header_row + 1:], start=header_row + 2):
         def cell(field: str):
@@ -188,16 +189,23 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
         venue = _clean(cell("venue"))
         if venue.lower() in NON_ROWS:
             continue
+        date_cell = _clean(cell("date"))
         stated = parse_date(cell("date"), year)
         date = stated
         amount = parse_amount(cell("amount"))
-        if date is None and previous is not None and amount is not None:
+        if date_cell and stated is None:
+            # The parser cannot read this cell, so nothing below it may take the
+            # older date above it either.
+            previous = None
+        elif stated is None and previous is not None and amount is not None:
             # A blank 사용일자 above a filled venue/amount is a merged cell:
             # one event paid in two tranches. Dropping it loses a real visit.
             date = previous
             carried += 1
         if date is not None:
             previous = date
+        elif date_cell or amount is not None:
+            undated.append({"row": offset, "dateCell": date_cell})
         if date is None or amount is None:
             continue
         if (date.year, date.month) != (year, month):
@@ -212,11 +220,10 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
             "method": _clean(cell("method")),
             "address": _clean(cell("address")),
             "row": offset,
-            # True whenever the row's own date cell did not yield a date, whether
-            # it was blank (a merged cell) or text this parser could not read.
+            # True only for a blank date cell (a merged cell).
             "dateCarriedFromPreviousRow": stated is None,
         })
-    return out, off_month, carried
+    return out, off_month, carried, undated
 
 
 # --- PDF reading -------------------------------------------------------------
@@ -300,10 +307,11 @@ def read_tables(path: str, year: int, month: int) -> list[Table]:
             tables.append(Table(name, [], {"rows": 0, "status": "no 사용처 header — skipped"}))
             continue
         header_row, mapping = header
-        rows, off_month, carried = rows_from_sheet(cells, mapping, header_row, year, month)
+        rows, off_month, carried, undated = rows_from_sheet(
+            cells, mapping, header_row, year, month)
         tables.append(Table(name, rows, {
             "rows": len(rows), "offMonthRows": off_month, "carriedDates": carried,
-            "status": "ok" if rows else "no rows for target month"}))
+            "undatedRows": undated, "status": "ok" if rows else "no rows for target month"}))
     return tables
 
 
@@ -401,6 +409,12 @@ def main() -> int:
         if item.get("rows"):
             continue
         print(f"  {item['department']} / {item['sheet']}: {item['status']}")
+    undated = [(item, row) for item in report for row in item.get("undatedRows", ())]
+    if undated:
+        print(f"  rows left out without a readable date: {len(undated)}")
+        for item, row in undated:
+            print(f"      post {item['nttNo']} {item['department']} / {item['file']}"
+                  f" / {item['sheet']} row {row['row']}: {row['dateCell']!r}")
     if shared_rows:
         print(f"  shared-receipt rows split: {len(shared_rows)}")
         for item in shared_rows:

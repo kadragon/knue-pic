@@ -77,8 +77,31 @@ def test_a_sheet_is_read_from_the_header_down_and_reported(monkeypatch, tmp_path
     source = {"nttNo": "9", "department": "총무과", "file": "a.xlsx"}
     assert payload["sheetReport"] == [
         {**source, "sheet": "7월", "rows": 2, "offMonthRows": 1, "carriedDates": 1,
-         "status": "ok"},
+         "undatedRows": [], "status": "ok"},
         {**source, "sheet": "상품권", "rows": 0, "status": "no 사용처 header — skipped"}]
+
+
+def test_a_row_with_an_unreadable_date_is_named_and_left_out(monkeypatch, tmp_path, capsys):
+    sheet = [HEADER,
+             line("2026-07-03", "산하춘", 50000),
+             line("  ", "까망염소", 30000),  # an empty cell takes the date above
+             line("20206-07-23", "소복소복", 10000),
+             line(None, "숲", 20000),  # merged with the unreadable cell, not with 07-03
+             line("2026-07-24", "카페에바나나", 40000),
+             line(None, "가온", 5000)]
+    code, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "9", "department": "총무과", "files": {"a.xlsx": [("7월", sheet)]}}])
+
+    assert code == 0
+    assert visits(payload) == [("2026-07-03", "까망염소", 30000), ("2026-07-03", "산하춘", 50000),
+                               ("2026-07-24", "가온", 5000), ("2026-07-24", "카페에바나나", 40000)]
+    assert payload["sheetReport"][0]["carriedDates"] == 2
+    assert payload["sheetReport"][0]["undatedRows"] == [
+        {"row": 4, "dateCell": "20206-07-23"}, {"row": 5, "dateCell": ""}]
+    printed = capsys.readouterr().out
+    assert "rows left out without a readable date: 2" in printed
+    assert "post 9 총무과 / a.xlsx / 7월 row 4: '20206-07-23'" in printed
+    assert "post 9 총무과 / a.xlsx / 7월 row 5: ''" in printed
 
 
 def test_a_table_attached_twice_counts_once_in_its_post_only(monkeypatch, tmp_path, capsys):
