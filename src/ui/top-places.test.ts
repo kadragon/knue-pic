@@ -24,13 +24,14 @@ import {
   renderTopPlaces,
   setTopPlaceHighlight,
   sparklineLabel,
-  topPlacesHeading,
   trendSpanNote,
 } from './top-places';
 
+const HEADING = '최근 1년 동안 자주 찾은 곳';
+
 function render(result: TopPlacesResult): HTMLElement {
   const container = document.createElement('div');
-  renderTopPlaces(container, result);
+  renderTopPlaces(container, result, vi.fn(), HEADING);
   return container;
 }
 
@@ -107,14 +108,14 @@ describe('renderTopPlaces', () => {
     const container = render(computeTopPlaces(SAMPLE_DATASET, '1y'));
 
     // The fixture's 1y window ranks six places — fewer than one page, so all six are on screen.
-    expect(container.querySelector('h2')?.textContent).toBe(topPlacesHeading());
+    expect(container.querySelector('h2')?.textContent).toBe(HEADING);
     expect(container.querySelectorAll('ol.top-places-list > li')).toHaveLength(6);
   });
 
   it('counts under the list rather than in the heading, which cannot stay true as it grows', () => {
     const container = render(computeTopPlaces(SAMPLE_DATASET, '1y'));
 
-    expect(container.querySelector('h2')?.textContent).toBe('많이 이용한 곳');
+    expect(container.querySelector('h2')?.textContent).toBe(HEADING);
     expect(container.querySelector('.top-places-count')?.textContent).toBe(allRenderedLabel(6));
   });
 
@@ -165,7 +166,7 @@ describe('renderTopPlaces', () => {
       })),
     };
 
-    const container = render(computeTopPlaces(dataset, '1m', placeCount));
+    const container = render(computeTopPlaces(dataset, '1m'));
     // Scoped to the ranked list: a bare 'li' selector would count any other list on the page.
     const rowsAfter = (): number => container.querySelectorAll('ol.top-places-list > li').length;
     const button = (): HTMLButtonElement | null =>
@@ -208,7 +209,7 @@ describe('renderTopPlaces', () => {
       const container = document.createElement('div');
       expect(container.isConnected).toBe(false);
 
-      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), undefined, undefined, {
+      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING, {
         pageSize: 2,
       });
 
@@ -247,7 +248,7 @@ describe('renderTopPlaces', () => {
     document.body.append(container);
 
     try {
-      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), undefined, {
+      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING, {
         pageSize: 4,
       });
       const button = container.querySelector<HTMLButtonElement>('.top-places-more-button');
@@ -272,7 +273,7 @@ describe('renderTopPlaces', () => {
     document.body.append(elsewhere);
 
     try {
-      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), undefined, {
+      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING, {
         pageSize: 4,
       });
       elsewhere.focus();
@@ -308,7 +309,7 @@ describe('renderTopPlaces', () => {
       const container = document.createElement('div');
       const result = computeTopPlaces(SAMPLE_DATASET, '1y');
 
-      renderTopPlaces(container, result, undefined, undefined, { pageSize: 2 });
+      renderTopPlaces(container, result, vi.fn(), HEADING, { pageSize: 2 });
       expect(calls).toEqual(['observe']);
 
       container.querySelector<HTMLButtonElement>('.top-places-more-button')?.click();
@@ -316,7 +317,7 @@ describe('renderTopPlaces', () => {
 
       // Same container, fresh render — what `renderPlaceList` does on every 업종 change.
       calls.length = 0;
-      renderTopPlaces(container, result, undefined, undefined, { pageSize: 2 });
+      renderTopPlaces(container, result, vi.fn(), HEADING, { pageSize: 2 });
       expect(calls).toEqual(['disconnect', 'observe']);
     } finally {
       vi.unstubAllGlobals();
@@ -345,13 +346,13 @@ describe('renderTopPlaces', () => {
     try {
       const container = document.createElement('div');
 
-      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), undefined, undefined, {
+      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING, {
         pageSize: 2,
       });
       expect(calls).toEqual(['observe']);
 
       calls.length = 0;
-      renderTopPlaces(container, computeTopPlaces(EMPTY_DATASET, '1y'), undefined, undefined, {
+      renderTopPlaces(container, computeTopPlaces(EMPTY_DATASET, '1y'), vi.fn(), HEADING, {
         pageSize: 2,
       });
 
@@ -511,7 +512,7 @@ describe('renderTopPlaces selection', () => {
     const container = document.createElement('div');
     const selected: string[] = [];
 
-    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), (id) => selected.push(id));
+    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), (id) => selected.push(id), HEADING);
     const body = container.querySelector('.top-place-body');
     body?.dispatchEvent(new MouseEvent('click'));
 
@@ -519,15 +520,6 @@ describe('renderTopPlaces selection', () => {
     // `<button>` admits phrasing content only — a `<p>` child would be an invalid content model.
     expect([...(body?.children ?? [])].map((child) => child.tagName)).toEqual(['SPAN', 'SPAN']);
     expect(selected).toEqual(['restaurant_000001']);
-  });
-
-  it('renders no control when the list is not wired to a handler', () => {
-    const container = document.createElement('div');
-
-    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'));
-
-    expect(container.querySelector('button')).toBeNull();
-    expect(container.querySelector('.top-place-body')).toBeInstanceOf(HTMLDivElement);
   });
 });
 
@@ -572,12 +564,16 @@ describe('renderTopPlaces → page map', () => {
     const container = document.createElement('div');
     const onVisibleChange = vi.fn();
     const onHighlight = vi.fn();
+    // The selection is the page's: pressing a row hands it over, and the list asks for it back.
+    let selected: string | null = null;
     renderTopPlaces(
       container,
       computeTopPlaces(SAMPLE_DATASET, '1y'),
-      () => {},
-      undefined,
-      { onVisibleChange, onHighlight, ...options },
+      (placeId) => {
+        selected = placeId;
+      },
+      HEADING,
+      { onVisibleChange, onHighlight, selection: () => selected, ...options },
     );
     return { container, onVisibleChange, onHighlight };
   }
@@ -603,7 +599,7 @@ describe('renderTopPlaces → page map', () => {
     const container = document.createElement('div');
     const onVisibleChange = vi.fn();
 
-    renderTopPlaces(container, computeTopPlaces(EMPTY_DATASET, '1y'), undefined, undefined, {
+    renderTopPlaces(container, computeTopPlaces(EMPTY_DATASET, '1y'), vi.fn(), HEADING, {
       onVisibleChange,
     });
 
@@ -616,7 +612,7 @@ describe('renderTopPlaces → page map', () => {
     const container = document.createElement('div');
     const onVisibleChange = vi.fn();
     const placeCount = LIST_PAGE_SIZE * 2 + 3;
-    renderTopPlaces(container, computeTopPlaces(pagedDataset(placeCount), '1m'), undefined, undefined, {
+    renderTopPlaces(container, computeTopPlaces(pagedDataset(placeCount), '1m'), vi.fn(), HEADING, {
       onVisibleChange,
     });
 
@@ -705,7 +701,7 @@ describe('renderTopPlaces → page map', () => {
 
   it('reports nothing when the list is not wired to a map at all', () => {
     const container = document.createElement('div');
-    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'));
+    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING);
 
     container.querySelector('li.top-place')!.dispatchEvent(new MouseEvent('mouseenter'));
 
@@ -718,7 +714,7 @@ describe('renderTopPlaces → page map', () => {
 describe('setTopPlaceHighlight', () => {
   it('lights the row the map highlighted, and takes the light off when it is told to', () => {
     const container = document.createElement('div');
-    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'));
+    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING);
 
     setTopPlaceHighlight(container, 'restaurant_000002');
 
@@ -733,7 +729,7 @@ describe('setTopPlaceHighlight', () => {
 
   it('moves the light rather than adding to it', () => {
     const container = document.createElement('div');
-    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'));
+    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING);
 
     setTopPlaceHighlight(container, 'restaurant_000001');
     setTopPlaceHighlight(container, 'restaurant_000003');
@@ -745,7 +741,7 @@ describe('setTopPlaceHighlight', () => {
 
   it('clears the light rather than throwing on a place with no row', () => {
     const container = document.createElement('div');
-    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'));
+    renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING);
     setTopPlaceHighlight(container, 'restaurant_000001');
 
     // A pin whose row is not on screen — a row that scrolled out by paging, or a place the filter

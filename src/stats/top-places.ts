@@ -20,7 +20,7 @@ import {
  * `docs/conventions.md` → Statistics Rules live, and it is the only module that knows about them.
  */
 
-/** Ranked over every place with at least one in-window visit, not only the visible cap. */
+/** Ranked over every place with at least one in-window visit. */
 export interface RankedPlace {
   place: PlaceRecord;
   stats: PlaceStats;
@@ -49,7 +49,7 @@ export interface RankedPlace {
 }
 
 export interface TopPlacesResult {
-  /** Best first; capped at `limit` when the caller passes one. */
+  /** Best first, and never capped: the list pages through the whole ranking as the reader scrolls. */
   entries: RankedPlace[];
   /**
    * The span every entry's trend bars cover — one fact about the charted window, stated once.
@@ -63,14 +63,7 @@ export interface TopPlacesResult {
   chartedSpan: HistogramSpan;
 }
 
-/**
- * The default cap for a caller that wants one. `src/ui/place-list.ts` passes no limit at all —
- * it pages through the whole ranking as the reader scrolls, so a cap there would be a ceiling
- * nobody could scroll past.
- */
-export const TOP_PLACES_LIMIT = 20;
-
-/** Everything a ranked entry has before its trend chart is attached, which happens after the cap. */
+/** Everything a ranked entry has before its trend chart is attached. */
 type RankedWindowEntry = Omit<RankedPlace, 'histogram'>;
 
 /**
@@ -117,7 +110,6 @@ function rankWindow(places: PlaceRecord[], periodWindow: PeriodWindow): RankedWi
 export function computeTopPlaces(
   dataset: PlacesDataset,
   basis: Period,
-  limit?: number,
 ): TopPlacesResult {
   const ranked = rankWindow(dataset.places, resolvePeriodWindow(basis, dataset.updatedAt));
   const priorWindow = isPriorWindowComplete(basis, dataset.updatedAt)
@@ -125,9 +117,8 @@ export function computeTopPlaces(
     : null;
 
   if (priorWindow) {
-    // The prior ranking covers every place, not just the visible cap: a place that entered the
-    // visible list has moved, and comparing against a truncated prior list
-    // would report it as a new entrant instead.
+    // The prior ranking covers every place: comparing against a truncated prior list would report
+    // a place that moved up from below the cut as a new entrant.
     const priorRanks = new Map(
       rankWindow(dataset.places, priorWindow).map((entry) => [entry.place.id, entry.rank]),
     );
@@ -138,16 +129,8 @@ export function computeTopPlaces(
     }
   }
 
-  // `undefined` means "no cap" rather than a number that happens to be large enough: the previous
-  // spelling passed `dataset.places.length`, which is only ever ≥ the ranked count by coincidence
-  // of `rankWindow` filtering the same list.
-  // Attached after the cap, not before, so a capped caller pays only for the rows it asked for.
-  // The page's own list passes no cap — it pages through the whole ranking — so this saves nothing
-  // there; it is the ordering that keeps a cap meaningful rather than an optimisation the product
-  // currently collects on.
-  const visible = limit === undefined ? ranked : ranked.slice(0, limit);
   return {
-    entries: visible.map((entry) => ({
+    entries: ranked.map((entry) => ({
       ...entry,
       histogram: computeMonthlyHistogram(entry.place, dataset.updatedAt),
     })),

@@ -6,7 +6,6 @@ import { computePlaceStats } from '../stats/place-stats';
 import { resolvePeriodWindow } from '../stats/period';
 import type { Period } from '../data/types';
 import {
-  DETAIL_EMPTY_MESSAGE,
   FIGURE_LABELS,
   histogramHeading,
   KAKAO_LINK_LABEL,
@@ -63,15 +62,6 @@ describe('renderPlaceDetail', () => {
     // colour in the card the list opened.
     expect(distance?.dataset['band']).toBe(distanceBand(distanceFromCampusKm(detail.place)));
     expect(distance?.textContent).toBe(campusDistanceLabel(distanceFromCampusKm(detail.place)));
-  });
-
-  it('shows a placeholder until a place is selected', () => {
-    const container = document.createElement('div');
-
-    renderPlaceDetail(container, null);
-
-    expect(container.textContent).toContain(DETAIL_EMPTY_MESSAGE);
-    expect(container.querySelector('.place-detail-link')).toBeNull();
   });
 
   it('names the period the figures were computed for', () => {

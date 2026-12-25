@@ -513,7 +513,6 @@ a[role='button'] {
 
 .top-places-empty,
 .place-search-empty,
-.place-detail-empty,
 .place-detail-empty-period {
   margin: var(--space-4) 0 0;
   color: var(--muted);
@@ -568,15 +567,13 @@ a[role='button'] {
 }
 
 /*
- * `.top-place-body` is a `<button>` when the list is wired to the detail card and a `<div>` when it
- * is not, so the button case is stripped back to the text it already was — the row must not change
- * shape depending on whether it is interactive.
+ * `.top-place-body` is a `<button>`, stripped back to the text it holds: the row reads as an entry
+ * in a list, not as a control.
  *
  * The row's vertical padding lives on the body rather than on the `<li>`, so the tappable box is
  * the whole row rather than the text's own line boxes.
  */
 button.top-place-body,
-div.top-place-body,
 .place-select {
   display: block;
   width: 100%;

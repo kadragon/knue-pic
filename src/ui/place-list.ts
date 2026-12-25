@@ -106,9 +106,9 @@ export interface PlaceListOptions {
 /**
  * Renders the selector once and the list once per selected period.
  *
- * The list is computed over the *whole* ranking rather than a visible cap — `computeTopPlaces` is
- * called with no `limit`: `renderTopPlaces` pages through it as the reader scrolls, so a cap
- * applied here would be a ceiling the reader could never scroll past.
+ * The list is computed over the *whole* ranking rather than a visible cap: `renderTopPlaces` pages
+ * through it as the reader scrolls, so a cap applied here would be a ceiling the reader could never
+ * scroll past.
  */
 export function renderPlaceList(
   container: HTMLElement,
