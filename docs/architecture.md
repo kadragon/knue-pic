@@ -52,6 +52,8 @@ data/places.json      # published dataset (generated — see below); also Vite's
 collector/            # Python; never imported by src/
   validate.py         # the publication gate (PRD §32)
   build_places.py     # approved rows + collected transactions -> data/places.json
+  review_queue.py     # what counts as a damaged review_candidates.csv, for the build, the gate
+                      #   and the skill's scripts that rewrite the queue
   id_map.json         # canonical ID map, committed — it must survive every run
   aliases.json        # spelling merge map, committed — optional, absent means no merges
   out/                # raw_transactions.json, normalized_places.json (intermediate, gitignored)
