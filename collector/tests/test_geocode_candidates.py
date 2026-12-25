@@ -185,6 +185,33 @@ def test_a_partly_merged_cluster_still_opens(tmp_path, capsys):
     assert "→ C" in out and "→ B" in out
 
 
+def test_a_merge_into_an_unapproved_name_is_named_and_not_settled(tmp_path, capsys):
+    # 가겨 is a slip for 가게; the build stops on it, so the merge is not done yet.
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계"), _row("가겨", lat="36.7", status="pending")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text(json.dumps({"가게": "가겨", "가계": "가겨"}), encoding="utf-8")
+
+    assert gc.report(str(csv_path), str(aliases)) == 0
+    out = capsys.readouterr().out
+    assert "merges into '가겨'" in out
+    assert "awaiting a merge decision" in out
+    assert "nothing to decide" not in out
+
+
+def test_an_unapproved_target_outside_the_clusters_is_named_too(tmp_path, capsys):
+    csv_path = tmp_path / "review_candidates.csv"
+    _write_csv(csv_path, [_row("가게"), _row("가계"), _row("새집", lat="36.7")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text(json.dumps({"가계": "가게", "새집": "새짐"}), encoding="utf-8")
+
+    assert gc.report(str(csv_path), str(aliases)) == 0
+    out = capsys.readouterr().out
+    assert "merges into '새짐'" in out
+    assert "all already merged" in out
+    assert "nothing to decide" not in out
+
+
 def test_a_missing_alias_file_is_not_an_error(tmp_path, capsys):
     # The map is optional: a repo that has merged nothing yet still gets a report.
     csv_path = tmp_path / "review_candidates.csv"
