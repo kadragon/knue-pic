@@ -26,6 +26,7 @@ import argparse
 import json
 import os
 import re
+import unicodedata
 
 # A single row naming two venues cannot be attributed to either one.
 MULTI_VENUE = re.compile(r"외\s*\d+\s*곳|,|/| 및 ")
@@ -35,10 +36,10 @@ _CORP = re.compile(r"㈜|\(주\)|주식회사|\(유\)|㈐")
 
 def canonical(name: str) -> str:
     """Collapse the spelling noise the disclosures actually contain."""
-    text = _CORP.sub("", name)
+    text = _CORP.sub("", unicodedata.normalize("NFC", name))
     text = text.replace("까페", "카페")
     text = re.sub(r"[\s·ㆍ'\"`’‘“”]", "", text)
-    return text.strip(" .-").strip()
+    return unicodedata.normalize("NFC", text.strip(" .-").strip())
 
 
 def classify(key: str, rules: dict) -> tuple[str, str]:
