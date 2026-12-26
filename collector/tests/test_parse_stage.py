@@ -211,3 +211,8 @@ def test_ranges_times_and_totals_do_not_establish_a_year(monkeypatch, tmp_path):
         {"nttNo": "1", "department": "Test", "files": {"test.xlsx": [("Table", sheet)]}}])
     assert visits(payload) == []
     assert [item["row"] for item in payload["sheetReport"][0]["undatedRows"]] == [2, 3, 4]
+
+
+def test_date_range_keeps_the_start_date_and_its_explicit_year():
+    assert pd.parse_date("2031.7.7.~7.9.").isoformat() == "2031-07-07"
+    assert pd.parse_date("7월 7일18시") is None

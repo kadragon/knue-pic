@@ -88,9 +88,8 @@ def parse_date(value, years: dict[int, set[int]] | None = None) -> dt.date | Non
     if not text:
         return None
     text = re.sub(r"\([^)]*\)", " ", text)  # drop the weekday marker
-    text = re.sub(r"\s*\b\d{1,2}(?::\d{2}|시).*$", "", text)
-    if "~" in text or "～" in text:
-        return None
+    text = re.sub(r"(?<!\d)\d{1,2}(?::\d{2}|시).*$", "", text)
+    text = re.split("[~～]", text, maxsplit=1)[0]  # use the start of a date range
     digits = [int(n) for n in re.findall(r"\d+", text)]
 
     if len(digits) == 1 and len(str(digits[0])) == 8:
