@@ -17,6 +17,7 @@ message, before anything is written.
 from __future__ import annotations
 
 import csv
+import unicodedata
 
 import pytest
 
@@ -259,4 +260,23 @@ def test_a_missing_or_misspelled_column_stops_the_run(tmp_path, monkeypatch, cap
 
     assert excinfo.value.code == 2
     assert f"no column named {column!r}" in capsys.readouterr().err
+    assert path.read_bytes() == before
+
+
+def test_review_name_forms(tmp_path, monkeypatch):
+    path = tmp_path / "queue.csv"
+    variant = unicodedata.normalize("NFD", "가")
+    _write_csv(path, [_row(f" {variant} ")])
+    before = path.read_bytes()
+    with pytest.raises(SystemExit, match="both approved and rejected"):
+        _run(monkeypatch, path, "--approve", "가", "--reject", variant)
+    assert path.read_bytes() == before
+
+    assert _run(monkeypatch, path, "--approve", "가") == 0
+    assert _read_csv(path) == [_row(f" {variant} ", status="approved")]
+
+    _write_csv(path, [_row(variant), _row("가")])
+    before = path.read_bytes()
+    with pytest.raises(SystemExit, match="matches 2 rows"):
+        _run(monkeypatch, path, "--approve", "가")
     assert path.read_bytes() == before

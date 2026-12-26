@@ -145,12 +145,13 @@ def load_aliases(path: Path) -> dict[str, str]:
     """
     if not path.exists():
         return {}
-    payload = read_json(path)
-    if not isinstance(payload, dict):
+    # Preserve repeated keys until both targets have been checked. Arrays stay lists.
+    payload = read_json(path, object_pairs_hook=tuple)
+    if not isinstance(payload, tuple):
         raise DatasetUnusable(f"{path} must be a JSON object of alias -> canonical name")
 
     aliases: dict[str, str] = {}
-    for key, value in payload.items():
+    for key, value in payload:
         alias = normalize_name(key) or ""
         target = normalize_name(value) if isinstance(value, str) else None
         if not alias or not target:
@@ -158,6 +159,10 @@ def load_aliases(path: Path) -> dict[str, str]:
                 f"{path}: {key!r} -> {value!r} is not a usable canonical name pair")
         if alias == target:
             raise DatasetUnusable(f"{path}: {alias!r} is aliased to itself")
+        if alias in aliases and aliases[alias] != target:
+            raise DatasetUnusable(
+                f"{path}: {alias!r} points at both {aliases[alias]!r} and {target!r} — "
+                "choose one representative")
         aliases[alias] = target
 
     for alias, target in aliases.items():
@@ -285,9 +290,9 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
     return approved
 
 
-def read_json(path: Path) -> Any:
+def read_json(path: Path, *, object_pairs_hook=None) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=object_pairs_hook)
     except UnicodeDecodeError as cause:
         # A Korean Windows editor saves "ANSI" text as CP949.
         raise DatasetUnusable(

@@ -26,7 +26,7 @@ import sys
 # of the queue's shape: a second copy here would drift the first time stage 4
 # gains a column.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from geocode_candidates import load_existing, write_queue  # noqa: E402
+from geocode_candidates import join_name, load_existing, write_queue  # noqa: E402
 
 STATUSES = {"approve": "approved", "reject": "rejected"}
 
@@ -39,7 +39,7 @@ def resolve(rows: list[dict], verdicts: dict[str, str]) -> dict[int, str]:
     """
     index: dict[str, list[int]] = {}
     for position, row in enumerate(rows):
-        index.setdefault((row.get("canonical_name") or "").strip(), []).append(position)
+        index.setdefault(join_name(row.get("canonical_name")), []).append(position)
 
     problems = []
     targets: dict[int, str] = {}
@@ -61,12 +61,14 @@ def resolve(rows: list[dict], verdicts: dict[str, str]) -> dict[int, str]:
 
 def parse_verdicts(approve: list[str], reject: list[str]) -> dict[str, str]:
     verdicts: dict[str, str] = {}
-    both = sorted({n.strip() for n in approve} & {n.strip() for n in reject})
+    approve = [join_name(name) for name in approve]
+    reject = [join_name(name) for name in reject]
+    both = sorted(set(approve) & set(reject))
     if both:
         raise SystemExit("nothing written: named as both approved and rejected: " + ", ".join(both))
     for names, key in ((approve, "approve"), (reject, "reject")):
         for name in names:
-            verdicts[name.strip()] = STATUSES[key]
+            verdicts[name] = STATUSES[key]
     if not verdicts:
         raise SystemExit("name at least one venue with --approve or --reject")
     return verdicts

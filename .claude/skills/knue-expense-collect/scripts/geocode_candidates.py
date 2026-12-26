@@ -297,7 +297,7 @@ def write_queue(path: str, rows: list[dict], columns: list[str]) -> None:
     os.replace(temp, path)
 
 
-def _join_name(value: str | None) -> str:
+def join_name(value: str | None) -> str:
     """The name as the build joins on it, or ``""`` for a row that has none."""
     return normalize_name(value) or ""
 
@@ -324,7 +324,7 @@ def coordinate_clusters(rows: list[dict]) -> list[tuple[str, list[dict]]]:
     clusters = [
         (key, members)
         for key, members in groups.items()
-        if len({_join_name(m.get("canonical_name")) for m in members}) > 1
+        if len({join_name(m.get("canonical_name")) for m in members}) > 1
     ]
     # Loudest first: a cluster's visit total is what decides whether merging it
     # changes the ranking a reader sees.
@@ -365,7 +365,7 @@ def report(csv_path: str, aliases_path: str) -> int:
 
     targets = set(aliases.values())
     # The build stops on a target that no approved row carries, wherever its spellings are.
-    unapproved = targets - {_join_name(row.get("canonical_name")) for row in rows
+    unapproved = targets - {join_name(row.get("canonical_name")) for row in rows
                             if (row.get("status") or "").strip() == "approved"}
     if unapproved:
         print(f"{aliases_path} merges into {', '.join(map(repr, sorted(unapproved)))}, which is on "
@@ -384,7 +384,7 @@ def report(csv_path: str, aliases_path: str) -> int:
         return "canonical" if name in targets else "unmapped"
 
     def names_of(members: list[dict]) -> list[str]:
-        return [_join_name(m.get("canonical_name")) for m in members]
+        return [join_name(m.get("canonical_name")) for m in members]
 
     # A cluster is settled when its spellings all resolve to ONE approved canonical name.
     # "Every name is mapped somewhere" is the weaker test and hides a real case:
@@ -417,7 +417,7 @@ def report(csv_path: str, aliases_path: str) -> int:
         label = (head.get("naver_title") or head.get("display_name") or "").strip()
         print(f"  {key}  {label}  ({sum(_visits(m) for m in members)} visits)")
         for member in members:
-            name = _join_name(member.get("canonical_name"))
+            name = join_name(member.get("canonical_name"))
             # Padding is deliberately absent — these names are CJK, so it never lines up.
             print(f"      {name} ({_visits(member)} visits) — {state_of(name)}")
         print()
@@ -455,15 +455,30 @@ def main() -> int:
     with open(os.path.join(root, "normalized_places.json"), encoding="utf-8") as fh:
         places = json.load(fh)["places"]
 
+    # Older month files could split one name across entries. The month guard
+    # would count only the first entry for a known name, or append two new rows.
+    names = [join_name(place["canonicalName"]) for place in places]
+    if len(set(names)) != len(names):
+        print(f"{root}/normalized_places.json repeats a canonical name — "
+              "rerun normalize_places.py for this month", file=sys.stderr)
+        return 2
+
     existing_rows, columns = load_existing(args.csv)
-    by_name = {row.get("canonical_name", ""): row for row in existing_rows}
+    by_name: dict[str, list[dict]] = {}
+    for row in existing_rows:
+        by_name.setdefault(join_name(row.get("canonical_name")), []).append(row)
     new_rows: list[dict] = []
     failures: list[str] = []
     counts = {"updated": 0, "no_hit": 0, "out_of_region": 0, "non_food": 0}
 
-    for place in places:
-        seen = by_name.get(place["canonicalName"])
-        if seen is not None:
+    for name, place in zip(names, places):
+        matches = by_name.get(name, [])
+        if len(matches) > 1:
+            print(f"{args.csv}: {name!r} matches {len(matches)} rows — resolve the duplicate "
+                  "before updating the queue", file=sys.stderr)
+            return 2
+        if matches:
+            seen = matches[0]
             # Refresh the counts a reviewer uses to judge, but never re-geocode
             # and never touch status or any column they filled in.
             months = [m for m in (seen.get("months") or "").split(";") if m]

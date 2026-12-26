@@ -450,3 +450,58 @@ def test_a_month_run_stops_before_any_lookup_when_a_row_has_extra_cells(
     assert "line 2" in capsys.readouterr().err
     assert looked_up == []
     assert queue.read_bytes() == before
+
+
+def test_monthly_name_forms(tmp_path, monkeypatch):
+    month = tmp_path / "2026-07"
+    month.mkdir()
+    variant = unicodedata.normalize("NFD", "가")
+    rows = [{"venue": name, "amount": 1, "date": "2026-07-01"}
+            for name in [variant, "가"]]
+    (month / "raw_transactions.json").write_text(json.dumps({"transactions": rows}))
+    args = ["--month", month.name, "--out-dir", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", ["normalize_places.py", *args])
+    assert load_skill_script("normalize_places").main() == 0
+    places = json.loads((month / "normalized_places.json").read_text(encoding="utf-8"))["places"]
+    assert [p["canonicalName"] for p in places] == ["가"]
+    assert places[0]["rawNames"] == [variant, "가"]
+
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row(f" {variant} ", months="2026-06", note="keep")])
+    before = gc.load_existing(str(queue))[0][0]
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(gc, "lookup", lambda *_: pytest.fail("existing name looked up"))
+    monkeypatch.setattr(sys, "argv", ["geocode_candidates.py", *args, "--csv", str(queue)])
+    assert gc.main() == 0
+    assert gc.main() == 0
+    assert gc.load_existing(str(queue))[0] == [
+        {**before, "months": "2026-06;2026-07", "visits": "3"}]
+
+    _write_csv(queue, [before, _row("가")])
+    original = queue.read_bytes()
+    assert gc.main() == 2
+    assert queue.read_bytes() == original
+
+    # Older month files could carry both spellings as separate entries.
+    _write_csv(queue, [before])
+    original = queue.read_bytes()
+    places.append({**places[0], "canonicalName": variant})
+    (month / "normalized_places.json").write_text(json.dumps({"places": places}))
+    assert gc.main() == 2
+    assert queue.read_bytes() == original
+
+
+@pytest.mark.parametrize("second", ["가", " 가 ", unicodedata.normalize("NFD", "가")])
+def test_alias_name_forms(tmp_path, second, capsys):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("나"), _row("다")])
+    aliases = tmp_path / "aliases.json"
+    aliases.write_text(f'{{"가":"나","{second}":"다"}}', encoding="utf-8")
+    with pytest.raises(DatasetUnusable, match="가"):
+        load_aliases(aliases)
+    assert gc.report(str(queue), str(aliases)) == 2
+    assert str(aliases) in capsys.readouterr().err
+
+    aliases.write_text(f'{{"가":"나","{second}":" 나 "}}', encoding="utf-8")
+    assert load_aliases(aliases) == {"가": "나"}
+    assert gc.report(str(queue), str(aliases)) == 0
