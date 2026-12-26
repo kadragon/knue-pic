@@ -273,7 +273,7 @@ def _reject_json_constant(constant: str) -> Any:
     raise ValueError(f"{constant} is not valid JSON — the browser's parser rejects it")
 
 
-def _read_strict_json(path: Path) -> Any:
+def _read_strict_json(path: Path, *, object_pairs_hook=None) -> Any:
     """The file's JSON as the browser would parse it; ``DatasetUnusable`` when it cannot be read."""
     try:
         raw = path.read_text(encoding="utf-8")
@@ -281,7 +281,8 @@ def _read_strict_json(path: Path) -> Any:
         raise DatasetUnusable(f"{path} could not be read: {cause}") from cause
 
     try:
-        return json.loads(raw, parse_constant=_reject_json_constant)
+        return json.loads(raw, parse_constant=_reject_json_constant,
+                          object_pairs_hook=object_pairs_hook)
     except ValueError as cause:
         # ValueError, not JSONDecodeError: `_reject_json_constant` raises a plain ValueError, and
         # JSONDecodeError is itself a ValueError, so one handler covers both.
@@ -358,48 +359,47 @@ def load_approvals(path: Path) -> tuple[dict[str, str], set[str]]:
 
 
 def load_id_map(path: Path) -> dict[str, str]:
-    """``id`` -> ``canonical_name``, the reverse of what ``collector/id_map.json`` stores.
-
-    Reversed because that is the direction check 9 travels: it holds a published place's ``id`` and
-    needs the name the review queue filed it under. ``build_places.py`` owns the forward direction
-    and is the only writer.
-
-    Reading mirrors ``build_places.load_id_map``: keys are NFC (``normalize_name``), so a
-    hand-edited decomposed entry still names its place, and two spellings of one name mapped to one
-    id are the same entry rather than a conflict. Two *different* canonical names sharing one id is
-    fatal — the id would name two businesses, and which one the dataset's place is cannot be
-    answered here.
-
-    Unlike the build, a missing file is fatal rather than an empty map: for the build, a first run
-    legitimately has none, but for the gate a dataset holding places and no map is a run that can
-    decide nothing — exit 2 ("could not run"), never a silent pass or a violation per place.
-    """
+    """Check 9 needs the reverse map. Only a first build may start without a file."""
     if not path.exists():
         raise DatasetUnusable(
             f"{path} does not exist — check 9 joins the dataset's ids to the review queue through "
             "it, so there is nothing to validate against. `python -m collector.build_places` "
             "writes it and it is committed with the dataset"
         )
-    parsed = _read_strict_json(path)
-    if not isinstance(parsed, dict) or not all(
-            isinstance(key, str) and isinstance(value, str) for key, value in parsed.items()):
+    _, by_id = read_id_map(path)
+    return by_id
+
+
+def read_id_map(path: Path) -> tuple[dict[str, str], dict[str, str]]:
+    """Index the same unambiguous assignments by name for the build and by ID for check 9."""
+    # A dict would discard earlier IDs for a repeated key, freeing them for reassignment.
+    # JSON arrays remain lists, so an array of pairs cannot pass as an object.
+    pairs = _read_strict_json(path, object_pairs_hook=tuple)
+    if not isinstance(pairs, tuple):
         raise DatasetUnusable(f"{path} must be a JSON object of name -> id strings")
 
+    by_name: dict[str, str] = {}
     by_id: dict[str, str] = {}
-    for key, value in parsed.items():
+    for key, value in pairs:
         name = normalize_name(key)
         place_id = text_or_none(value)
         if name is None or place_id is None:
             raise DatasetUnusable(
-                f"{path}: {key!r} -> {value!r} has an empty name or id"
+                f"{path}: {key!r} -> {value!r} requires a non-empty string for both name and id"
+            )
+        if name in by_name and by_name[name] != place_id:
+            raise DatasetUnusable(
+                f"{path}: {name!r} is mapped to both {by_name[name]!r} and {place_id!r} — "
+                "one business cannot have two ids"
             )
         if place_id in by_id and by_id[place_id] != name:
             raise DatasetUnusable(
                 f"{path}: id {place_id!r} is mapped from both {by_id[place_id]!r} and {name!r} — "
-                "one id cannot name two businesses; resolve the duplicate before validating"
+                "one id cannot name two businesses; resolve the duplicate"
             )
+        by_name[name] = place_id
         by_id[place_id] = name
-    return by_id
+    return by_name, by_id
 
 
 @dataclass(frozen=True)

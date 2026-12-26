@@ -602,6 +602,15 @@ def test_load_id_map_refuses_one_id_naming_two_businesses(tmp_path: Path) -> Non
     assert "two businesses" in str(error.value)
 
 
+@pytest.mark.parametrize("second", ["Café", " Cafe\u0301 "], ids=["exact", "normalized"])
+def test_load_id_map_refuses_conflicting_name(tmp_path: Path, second: str) -> None:
+    path = tmp_path / "id_map.json"
+    path.write_text(
+        '{"Café":"restaurant_000002","%s":"restaurant_000001"}' % second, encoding="utf-8")
+    with pytest.raises(DatasetUnusable):
+        load_id_map(path)
+
+
 def test_load_id_map_refuses_a_missing_file(tmp_path: Path) -> None:
     """A first *build* has no map; a gate run with places and no map decides nothing."""
     with pytest.raises(DatasetUnusable):
