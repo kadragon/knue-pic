@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { MAP_ERROR_MESSAGE } from '../map/place-map';
 import {
   DISCLAIMER,
@@ -212,6 +212,9 @@ describe('setShellMapUnavailable', () => {
 describe('mapCoveredInsets', () => {
   function shell(rects: Record<string, [number, number, number, number]>, floating = false) {
     const root = document.createElement('div');
+    // A detached element has no computed style, so the shell has to be in the document.
+    document.body.append(root);
+    onTestFinished(() => root.remove());
     renderShell(root);
     // jsdom loads no stylesheet; the peek rule's `position: fixed` is set where it would compute.
     if (floating) root.querySelector<HTMLElement>('.shell-provenance')!.style.position = 'fixed';

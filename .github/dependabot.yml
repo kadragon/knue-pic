@@ -8,6 +8,9 @@ updates:
       dependencies:
         patterns:
           - "*"
+        # typescript-eslint can lag behind TypeScript majors, so TypeScript gets its own PR.
+        exclude-patterns:
+          - "typescript"
       security-updates:
         applies-to: security-updates
         patterns:
