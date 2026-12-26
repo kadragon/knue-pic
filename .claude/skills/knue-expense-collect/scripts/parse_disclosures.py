@@ -88,7 +88,9 @@ def parse_date(value, years: dict[int, set[int]] | None = None) -> dt.date | Non
     if not text:
         return None
     text = re.sub(r"\([^)]*\)", " ", text)  # drop the weekday marker
-    text = re.sub(r"\s+\d{1,2}:\d{2}.*$", "", text)
+    text = re.sub(r"\s*\b\d{1,2}(?::\d{2}|시).*$", "", text)
+    if "~" in text or "～" in text:
+        return None
     digits = [int(n) for n in re.findall(r"\d+", text)]
 
     if len(digits) == 1 and len(str(digits[0])) == 8:
@@ -187,20 +189,22 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
     # Gather evidence before filtering by target month, independent of row order.
     body = rows[header_row + 1:]
     years: dict[int, set[int]] = {}
-    column = mapping["date"]
+
+    def cell(row: list, field: str):
+        pos = mapping.get(field)
+        return row[pos] if pos is not None and pos < len(row) else None
+
     for row in body:
-        if column < len(row) and (explicit := parse_date(row[column])):
+        if _clean(cell(row, "venue")).lower() in NON_ROWS or parse_amount(cell(row, "amount")) is None:
+            continue
+        if explicit := parse_date(cell(row, "date")):
             years.setdefault(explicit.month, set()).add(explicit.year)
 
     for offset, row in enumerate(body, start=header_row + 2):
-        def cell(field: str):
-            pos = mapping.get(field)
-            return row[pos] if pos is not None and pos < len(row) else None
-
-        venue = _clean(cell("venue"))
+        venue = _clean(cell(row, "venue"))
         no_visit = venue.lower() in NON_ROWS
-        date_cell = _clean(cell("date"))
-        stated = parse_date(cell("date"), years)
+        date_cell = _clean(cell(row, "date"))
+        stated = parse_date(cell(row, "date"), years)
         # A cell that cannot be read ends the carry: the empty cells below are merged
         # with it, not with the older date above. A subtotal row's label is no date cell.
         if date_cell and not (no_visit and date_cell.lower() in NON_ROWS):
@@ -208,7 +212,7 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
         if no_visit:
             continue
         date = stated
-        amount = parse_amount(cell("amount"))
+        amount = parse_amount(cell(row, "amount"))
         if not date_cell and previous is not None and amount is not None:
             # A blank 사용일자 above a filled venue/amount is a merged cell:
             # one event paid in two tranches. Dropping it loses a real visit.
@@ -225,10 +229,10 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
             "date": date.isoformat(),
             "amount": amount,
             "venue": venue,
-            "purpose": _clean(cell("purpose")),
-            "attendees": _clean(cell("attendees")),
-            "method": _clean(cell("method")),
-            "address": _clean(cell("address")),
+            "purpose": _clean(cell(row, "purpose")),
+            "attendees": _clean(cell(row, "attendees")),
+            "method": _clean(cell(row, "method")),
+            "address": _clean(cell(row, "address")),
             "row": offset,
             # True only for a blank date cell (a merged cell).
             "dateCarriedFromPreviousRow": stated is None,

@@ -200,3 +200,14 @@ def test_yearless_rows_follow_only_unambiguous_sheet_dates(monkeypatch, anchors,
 def test_time_is_not_part_of_a_yearless_date():
     assert pd.parse_date("10.11. 12:30") is None
     assert pd.parse_date("10.11. 12:30", {10: {2031}}).isoformat() == "2031-10-11"
+
+
+def test_ranges_times_and_totals_do_not_establish_a_year(monkeypatch, tmp_path):
+    assert pd.parse_date("7.7. 18시") is None
+    assert pd.parse_date("7.7.~7.9.") is None
+    sheet = [HEADER, line("7.7. 18시", "Example", 100), line("7.7.~7.9.", "Range", 200),
+             line("7.13.", "Second", 300), line("2026-07-30", "합계", 600)]
+    _, payload = run(monkeypatch, tmp_path, [
+        {"nttNo": "1", "department": "Test", "files": {"test.xlsx": [("Table", sheet)]}}])
+    assert visits(payload) == []
+    assert [item["row"] for item in payload["sheetReport"][0]["undatedRows"]] == [2, 3, 4]
