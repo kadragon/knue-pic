@@ -249,7 +249,9 @@ ID; a different branch of the same brand is a different place with a different I
 `collector/id_map.json`, keyed on the normalizer's canonical name in NFC and **committed** — it
 survives across runs because losing it silently resets every rank history. Keys are normalized on
 read, so a hand-edited decomposed entry still names its place instead of handing it a second ID,
-and two keys that normalize to one stop the build. `build_places.py` only ever
+and equivalent entries with the same ID agree. Both the build and the validator reject
+one name with different IDs (including repeated JSON keys) or one ID with different names.
+`build_places.py` only ever
 appends to it, and mints the next number from the highest ever assigned rather than from the entry
 count, so an entry deleted by hand cannot hand its number to a different business.
 A spelling merged away by `collector/aliases.json` publishes no place, so it is minted no ID; an ID

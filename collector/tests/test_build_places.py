@@ -138,6 +138,18 @@ def fixture(tmp_path: Path) -> Fixture:
     return built
 
 
+@pytest.mark.parametrize("payload", [
+    '{"A":"restaurant_000002","A":"restaurant_000001"}',
+    '{"A":"restaurant_000001","B":"restaurant_000001"}',
+], ids=["repeated-name", "shared-id"])
+def test_conflicting_id_map_preserves_outputs(fixture: Fixture, payload: str) -> None:
+    fixture.id_map.write_text(payload, encoding="utf-8")
+    fixture.output.write_bytes(b"previous dataset")
+    assert fixture.run() == EXIT_UNUSABLE
+    assert fixture.id_map.read_text(encoding="utf-8") == payload
+    assert fixture.output.read_bytes() == b"previous dataset"
+
+
 def test_clean_build_publishes_the_approved_place(fixture: Fixture) -> None:
     assert fixture.run() == EXIT_OK
     places = fixture.places()

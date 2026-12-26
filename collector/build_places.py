@@ -41,7 +41,7 @@ from typing import Any, Iterable
 
 from collector.kinds import derive_kind
 from collector.validate import (DatasetUnusable, as_number, month_end, normalize_name,
-                                parse_iso_date, read_queue, window_floor)
+                                parse_iso_date, read_id_map, read_queue, window_floor)
 
 # `restaurant_%06d`, assigned once and never reused (`docs/architecture.md` -> Canonical ID).
 ID_FORMAT = "restaurant_%06d"
@@ -480,29 +480,11 @@ def collect_transactions(
 
 
 def load_id_map(path: Path) -> dict[str, str]:
-    """The persisted ``canonical_name`` -> id map; an absent file is a first run, not an error.
-
-    Keys are read trimmed and in NFC, matching ``load_approved``. The file is committed and edited
-    by hand, so
-    a decomposed key would otherwise name no approved place and the place would be minted a second
-    ID — the one thing the map exists to prevent. Two keys that normalize to one are fatal: which
-    ID the place keeps is exactly the question this module refuses to answer for the operator.
-    """
+    """Only a first build starts without a persisted canonical name -> ID map."""
     if not path.exists():
         return {}
-    parsed = read_json(path)
-    if not isinstance(parsed, dict) or not all(
-            isinstance(key, str) and isinstance(value, str) for key, value in parsed.items()):
-        raise DatasetUnusable(f"{path} must be a JSON object of name -> id strings")
-    id_map: dict[str, str] = {}
-    for key, value in parsed.items():
-        name = normalize_name(key) or key
-        if name in id_map and id_map[name] != value:
-            raise DatasetUnusable(
-                f"{path}: {name!r} is mapped to both {id_map[name]!r} and {value!r} — two "
-                "spellings of one name; resolve the duplicate before building")
-        id_map[name] = value
-    return id_map
+    by_name, _ = read_id_map(path)
+    return by_name
 
 
 def next_index(id_map: dict[str, str]) -> int:
