@@ -65,11 +65,10 @@ def parse_amount(value) -> int | None:
         return None
 
 
-def parse_date(value, year: int) -> dt.date | None:
+def parse_date(value, years: dict[int, set[int]] | None = None) -> dt.date | None:
     """Normalise the twelve-plus date spellings the departments publish.
 
-    `year` is the target year, used only to complete formats that omit it
-    (e.g. "7.13.") — never to override a date the file states.
+    Only complete a month/day from explicit dates for that month in this sheet.
     """
     if isinstance(value, dt.datetime):
         return value.date()
@@ -89,13 +88,17 @@ def parse_date(value, year: int) -> dt.date | None:
     if not text:
         return None
     text = re.sub(r"\([^)]*\)", " ", text)  # drop the weekday marker
+    text = re.sub(r"\s+\d{1,2}:\d{2}.*$", "", text)
     digits = [int(n) for n in re.findall(r"\d+", text)]
 
     if len(digits) == 1 and len(str(digits[0])) == 8:
         raw = str(digits[0])
         digits = [int(raw[:4]), int(raw[4:6]), int(raw[6:])]
-    if len(digits) == 2:  # "7.13." — the year is implied by the target month
-        digits = [year, *digits]
+    if len(digits) == 2:
+        candidates = (years or {}).get(digits[0], set())
+        if len(candidates) != 1:
+            return None
+        digits = [*candidates, *digits]
     if len(digits) < 3:
         return None
 
@@ -181,7 +184,15 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
     carried = 0
     undated: list[dict] = []
     previous: dt.date | None = None
-    for offset, row in enumerate(rows[header_row + 1:], start=header_row + 2):
+    # Gather evidence before filtering by target month, independent of row order.
+    body = rows[header_row + 1:]
+    years: dict[int, set[int]] = {}
+    column = mapping["date"]
+    for row in body:
+        if column < len(row) and (explicit := parse_date(row[column])):
+            years.setdefault(explicit.month, set()).add(explicit.year)
+
+    for offset, row in enumerate(body, start=header_row + 2):
         def cell(field: str):
             pos = mapping.get(field)
             return row[pos] if pos is not None and pos < len(row) else None
@@ -189,7 +200,7 @@ def rows_from_sheet(rows: list[list], mapping: dict[str, int], header_row: int,
         venue = _clean(cell("venue"))
         no_visit = venue.lower() in NON_ROWS
         date_cell = _clean(cell("date"))
-        stated = parse_date(cell("date"), year)
+        stated = parse_date(cell("date"), years)
         # A cell that cannot be read ends the carry: the empty cells below are merged
         # with it, not with the older date above. A subtotal row's label is no date cell.
         if date_cell and not (no_visit and date_cell.lower() in NON_ROWS):
@@ -252,7 +263,7 @@ def rows_from_pdf(path: str, year: int, month: int) -> tuple[list[dict], list[st
         if not hit:
             unparsed.append(line)
             continue
-        date = parse_date(hit.group("date"), year)
+        date = parse_date(hit.group("date"))
         amount = parse_amount(hit.group("amount"))
         if date is None or amount is None or (date.year, date.month) != (year, month):
             unparsed.append(line)

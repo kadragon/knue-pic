@@ -207,7 +207,10 @@ can tell "the site changed" apart from "my code is wrong". Stage 4 took about 40
   twelve sheets from 2023–24. The target month is decided by the **date cells**, never the sheet
   name or the post title: 2026-07's 교육연구원 post is titled "2025년 7월".
 - Dates appear in twelve-plus spellings including Excel serials (`46212`), `20260701` as a number,
-  and `7.13.` with no year. A blank 사용일자 under a filled row is a merged cell, and stage 2
+  and `7.13.` with no year. For month/day cells, stage 2 uses the year only when explicit
+  dates for that month on the same sheet identify exactly one year. Otherwise check
+  `sheetReport[].undatedRows` in `raw_transactions.json`, including any merged continuation.
+  A blank 사용일자 under a filled row is a merged cell, and stage 2
   carries the previous date forward — dropping those rows loses real visits. A cell holding a date
   stage 2 cannot read (`20206-07-23`) takes no date from above; the row is left out and named.
 - 비서실 (총장 업무추진비) publishes no `사용처` column at all, so no place can be derived from it.

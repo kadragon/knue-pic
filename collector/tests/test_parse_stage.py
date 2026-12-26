@@ -173,3 +173,30 @@ def test_a_month_with_no_rows_exits_one(monkeypatch, tmp_path):
 
     assert code == 1
     assert [r["status"] for r in payload["sheetReport"]] == ["no rows for target month", "no rows"]
+
+
+@pytest.mark.parametrize("anchors, expected", [
+    ([], None),
+    (["2031-06-30"], None),
+    (["2031-07-01", "2032-07-01"], None),
+    (["2031-07-01"], 2031),
+    (["32.7.2."], 2032),
+])
+def test_yearless_rows_follow_only_unambiguous_sheet_dates(monkeypatch, anchors, expected):
+    sheet = [HEADER, line("7.13.", "Example", 100), line(None, "Second", 200),
+             *(line(date, "Anchor", 300) for date in anchors)]
+    monkeypatch.setattr(pd, "read_sheets", lambda path: [("Table", sheet)])
+    post = {"nttNo": "1", "department": "Test", "title": "2032년 7월",
+            "titleMonths": ["2032-07"], "files": [{"path": "test.xlsx", "filename": "test.xlsx"}]}
+    for year in (2031, 2032):
+        result = pd.read_post(post, ".", year, 7)
+        assert [row["date"] for row in result.transactions if row["venue"] != "Anchor"] == (
+            [f"{year}-07-13"] * 2 if year == expected else [])
+        assert result.report[0]["undatedRows"] == ([
+            {"row": 2, "dateCell": "7.13."}, {"row": 3, "dateCell": ""}
+        ] if expected is None else [])
+
+
+def test_time_is_not_part_of_a_yearless_date():
+    assert pd.parse_date("10.11. 12:30") is None
+    assert pd.parse_date("10.11. 12:30", {10: {2031}}).isoformat() == "2031-10-11"
