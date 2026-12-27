@@ -41,7 +41,7 @@ from typing import Any, Iterable
 
 from collector.kinds import derive_kind
 from collector.validate import (DatasetUnusable, as_number, month_end, normalize_name,
-                                parse_iso_date, read_id_map, read_queue, window_floor)
+                                parse_iso_date, read_id_map, read_queue, text_or_none, window_floor)
 
 # `restaurant_%06d`, assigned once and never reused (`docs/architecture.md` -> Canonical ID).
 ID_FORMAT = "restaurant_%06d"
@@ -90,7 +90,7 @@ class Approved:
 
 
 def text(value: Any) -> str:
-    """Trimmed text, or ``""``. Matches ``requireText`` in ``src/data/load.ts``."""
+    """Trim a CSV field before parsing it."""
     return value.strip() if isinstance(value, str) else ""
 
 
@@ -251,7 +251,7 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
 
         # The road address is what a visitor would type into a map; the parcel address is the
         # fallback for the rows Naver returned without one.
-        address = text(row.get("road_address")) or text(row.get("address"))
+        address = text_or_none(row.get("road_address")) or text_or_none(row.get("address"))
         if not address:
             raise DatasetUnusable(f"{path} line {number}: approved row {display!r} has no address")
 
