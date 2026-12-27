@@ -406,8 +406,13 @@ def main() -> int:
     payload = {"month": args.month, "transactions": transactions, "sheetReport": report,
                "sharedReceiptRows": shared_rows}
     out_path = os.path.join(root, "raw_transactions.json")
-    with open(out_path, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, ensure_ascii=False, indent=1)
+    # A first empty run still needs its sheet report. A failed retry must not
+    # replace the transactions used by the build with an empty month.
+    if not transactions and os.path.exists(out_path):
+        print(f"No transactions found — kept the previous {out_path}", file=sys.stderr)
+    else:
+        with open(out_path, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=1)
 
     departments = {t["department"] for t in transactions}
     print(f"{args.month}: {len(transactions)} transactions from {len(departments)} departments"

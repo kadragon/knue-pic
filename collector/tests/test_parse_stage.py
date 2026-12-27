@@ -216,3 +216,20 @@ def test_ranges_times_and_totals_do_not_establish_a_year(monkeypatch, tmp_path):
 def test_date_range_keeps_the_start_date_and_its_explicit_year():
     assert pd.parse_date("2031.7.7.~7.9.").isoformat() == "2031-07-07"
     assert pd.parse_date("7월 7일18시") is None
+
+
+def test_empty_rerun_keeps_previous_transactions(monkeypatch, tmp_path, capsys):
+    sheet = [HEADER, line("2026-07-03", "Example", 100)]
+    code, _ = run(monkeypatch, tmp_path, [
+        {"nttNo": "1", "department": "Test", "files": {"a.xlsx": [("Table", sheet)]}}])
+    assert code == 0
+    path = tmp_path / "2026-07" / "raw_transactions.json"
+    previous = path.read_bytes()
+
+    def broken(path):
+        raise ValueError("broken attachment")
+
+    monkeypatch.setattr(pd, "read_sheets", broken)
+    assert pd.main() == 1
+    assert "broken attachment" in capsys.readouterr().out
+    assert path.read_bytes() == previous
