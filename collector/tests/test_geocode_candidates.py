@@ -627,3 +627,11 @@ def test_missing_history_preserves_the_review_total(tmp_path, monkeypatch, capsy
         _collect(tmp_path, monkeypatch, "2026-07", current)
         assert queue.read_bytes() == before
         assert "2026-06" in capsys.readouterr().err
+
+
+def test_single_local_match_still_needs_review(tmp_path, monkeypatch):
+    match = {"title": "Shop", "category": "음식점", "address": "충북 청주시",
+             "mapx": "1273000000", "mapy": "366000000"}
+    monkeypatch.setattr(gc, "lookup", lambda name, *_: ([match], name))
+    row, = _collect(tmp_path, monkeypatch, "2026-07", {"Shop": 1})
+    assert (row["candidate_count"], row["status"]) == ("1", "pending")
