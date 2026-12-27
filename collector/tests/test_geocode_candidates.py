@@ -532,3 +532,18 @@ def test_concurrent_review_survives_month_run(tmp_path, monkeypatch):
     rows, _ = gc.load_existing(str(queue))
     assert [(r["canonical_name"], r["status"]) for r in rows] == [("A", "rejected")]
     assert not (tmp_path / "queue.csv.tmp").exists()
+
+
+def test_mixed_month_cannot_add_visits_to_queue(tmp_path, monkeypatch):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("A", months="2026-06")])
+    before = queue.read_bytes()
+    month = tmp_path / "2026-07"
+    month.mkdir()
+    (month / "normalized_places.json").write_text(json.dumps({
+        "month": "2026-06", "places": [{"canonicalName": "A", "visits": 1}]}), encoding="utf-8")
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(sys, "argv", ["geocode_candidates.py", "--month", month.name,
+                                     "--out-dir", str(tmp_path), "--csv", str(queue)])
+    assert gc.main() == 2
+    assert queue.read_bytes() == before

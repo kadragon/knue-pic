@@ -811,3 +811,12 @@ def test_browser_blank_fields_stop_build(fixture: Fixture, fields: dict[str, str
     assert fixture.run() == EXIT_UNUSABLE
     assert not fixture.output.exists()
     assert not fixture.id_map.exists()
+
+
+def test_mixed_month_stops_before_assigning_ids(fixture: Fixture, capsys) -> None:
+    path = fixture.out_dir / "2026-07" / "normalized_places.json"
+    path.write_text(json.dumps({"month": "2026-06", "places": [normalized()]}), encoding="utf-8")
+    assert fixture.run() == EXIT_UNUSABLE
+    assert "normalized_places.json" in capsys.readouterr().err
+    assert not fixture.output.exists()
+    assert not fixture.id_map.exists()

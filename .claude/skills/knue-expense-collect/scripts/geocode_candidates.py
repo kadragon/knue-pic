@@ -35,7 +35,7 @@ from pathlib import Path
 
 # Run as a script, only this directory is importable; `collector` sits at the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-from collector.build_places import load_aliases  # noqa: E402
+from collector.build_places import load_aliases, read_normalized  # noqa: E402
 from collector.review_queue import scan_queue  # noqa: E402
 from collector.validate import DatasetUnusable, normalize_name  # noqa: E402
 
@@ -467,8 +467,11 @@ def main() -> int:
 
     client_id, secret = credentials()
     root = os.path.join(args.out_dir, args.month)
-    with open(os.path.join(root, "normalized_places.json"), encoding="utf-8") as fh:
-        places = json.load(fh)["places"]
+    try:
+        places = read_normalized(Path(root) / "normalized_places.json")["places"]
+    except DatasetUnusable as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
     # Older month files could split one name across entries. The month guard
     # would count only the first entry for a known name, or append two new rows.

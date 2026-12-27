@@ -367,7 +367,17 @@ def check_anchor(updated_at: date, newest_end: date) -> None:
             f"{newest_end}; the months after it would publish as months with no visits")
 
 
-def raw_name_index(normalized: Any, path: Path) -> dict[str, str]:
+def read_normalized(path: Path) -> dict[str, Any]:
+    payload = read_json(path)
+    if not isinstance(payload, dict) or not isinstance(payload.get("places"), list):
+        raise DatasetUnusable(f"{path} has no 'places' list")
+    if payload.get("month", path.parent.name) != path.parent.name:
+        raise DatasetUnusable(
+            f"{path} says month {payload['month']!r}, but its directory is {path.parent.name}")
+    return payload
+
+
+def raw_name_index(normalized: dict[str, Any]) -> dict[str, str]:
     """``raw venue name`` -> ``canonicalName``, for one month.
 
     Both sides of the key are NFC (``normalize_name``): the normalizer's output and the review
@@ -378,12 +388,8 @@ def raw_name_index(normalized: Any, path: Path) -> dict[str, str]:
     (a wholesaler, a print shop); their transactions must not reach the dataset, and leaving them
     out of the index is what drops them.
     """
-    places = normalized.get("places") if isinstance(normalized, dict) else None
-    if not isinstance(places, list):
-        raise DatasetUnusable(f"{path} has no 'places' list")
-
     index: dict[str, str] = {}
-    for place in places:
+    for place in normalized["places"]:
         if not isinstance(place, dict):
             continue
         canonical = normalize_name(place.get("canonicalName")) or ""
@@ -423,8 +429,7 @@ def collect_transactions(
     if not months:
         raise no_month_data(out_dir)
     for month in months:
-        index = raw_name_index(read_json(month / "normalized_places.json"),
-                               month / "normalized_places.json")
+        index = raw_name_index(read_normalized(month / "normalized_places.json"))
         payload = read_json(month / "raw_transactions.json")
         rows = payload.get("transactions") if isinstance(payload, dict) else None
         if not isinstance(rows, list):
