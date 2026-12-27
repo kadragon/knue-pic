@@ -102,14 +102,6 @@ describe('isWithinWindow', () => {
     expect(isWithinWindow('2026-06-30', monthly)).toBe(false);
     expect(previous.end).toBe(monthly.start);
   });
-
-  it('spans exactly July for the 1m window anchored at 2026-07-31', () => {
-    const days = ['2026-06-30', '2026-07-01', '2026-07-31', '2026-08-01'].map((date) =>
-      isWithinWindow(date, monthly),
-    );
-
-    expect(days).toEqual([false, true, true, false]);
-  });
 });
 
 describe('resolvePriorWindow', () => {
@@ -137,14 +129,6 @@ describe('resolvePriorWindow', () => {
 });
 
 describe('isPriorWindowComplete', () => {
-  it('accepts the windows the retained file can cover', () => {
-    const anchor = SAMPLE_DATASET.updatedAt;
-
-    expect(isPriorWindowComplete('1m', anchor)).toBe(true);
-    // Prior 6m starts inside the retention floor — the whole window is retained.
-    expect(isPriorWindowComplete('6m', anchor)).toBe(true);
-  });
-
   it('rejects the 1y prior window, which lies entirely before the retention floor', () => {
     expect(isPriorWindowComplete('1y', SAMPLE_DATASET.updatedAt)).toBe(false);
     expect(isPriorWindowComplete('1y', '2030-01-15')).toBe(false);

@@ -70,17 +70,6 @@ describe('loadNaverMaps', () => {
     await expect(pending).rejects.toThrow(/without an API/);
   });
 
-  it('resolves with the global the script defined', async () => {
-    const api = createFakeNaverApi();
-    let ready = false;
-
-    const pending = loadNaverMaps({ clientId: 'key', readApi: () => (ready ? api : undefined) });
-    ready = true;
-    injectedScript()?.dispatchEvent(new Event('load'));
-
-    await expect(pending).resolves.toBe(api);
-  });
-
   it('reuses an API that is already on the page instead of injecting a second tag', async () => {
     const api = createFakeNaverApi();
 

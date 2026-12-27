@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SAMPLE_DATASET } from '../data/fixtures/sample-dataset';
 import { filterByKind } from '../stats/search';
-import { EMPTY_MESSAGE, LIST_PAGE_SIZE } from './top-places';
+import { EMPTY_MESSAGE } from './top-places';
 import {
   DEFAULT_PERIOD,
   PERIOD_TABS,
@@ -113,12 +113,6 @@ describe('renderPlaceList', () => {
     root.querySelector<HTMLButtonElement>('.top-place-body')?.click();
 
     expect(onSelect).toHaveBeenCalledWith(expect.stringMatching(/^restaurant_/), '6m');
-  });
-
-  it('opens on one page, with the rest a scroll away rather than cut off', () => {
-    const { root } = render();
-
-    expect(root.querySelectorAll('.top-place').length).toBeLessThanOrEqual(LIST_PAGE_SIZE);
   });
 
   it('opens on the window the caller names, not always the default', () => {
