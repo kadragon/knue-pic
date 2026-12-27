@@ -586,3 +586,44 @@ def test_coordinate_precision_does_not_hide_merge_candidates():
     rows = [_row("A", lat="36.600", lng="127.30"), _row("B"),
             _row("C", lat="36.6000001")]
     assert gc.coordinate_clusters(rows) == [("36.6,127.3", rows[:2])]
+
+
+def _collect(tmp_path, monkeypatch, month, visits):
+    directory = tmp_path / month
+    directory.mkdir(exist_ok=True)
+    places = [{"canonicalName": name, "displayName": name, "rawNames": [name],
+               "visits": count, "addresses": []} for name, count in visits.items()]
+    (directory / "normalized_places.json").write_text(
+        json.dumps({"month": month, "places": places}), encoding="utf-8")
+    queue = tmp_path / "queue.csv"
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(sys, "argv", ["geocode_candidates.py", "--month", month,
+                                     "--out-dir", str(tmp_path), "--csv", str(queue)])
+    assert gc.main() == 0
+    return gc.load_existing(str(queue))[0]
+
+
+def test_corrected_month_replaces_visits(tmp_path, monkeypatch):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("가", months="2026-06", visits="2", note="keep")])
+    monkeypatch.setattr(gc, "lookup", lambda *_: pytest.fail("existing name looked up"))
+    original, = _collect(tmp_path, monkeypatch, "2026-06", {"가": 2})
+    row, = _collect(tmp_path, monkeypatch, "2026-07", {"가": 1})
+    assert row["visits"] == "3"
+    for _ in range(2):
+        row, = _collect(tmp_path, monkeypatch, "2026-07", {"가": 3})
+        assert row == {**original, "visits": "5", "months": "2026-06;2026-07"}
+    for _ in range(2):
+        assert _collect(tmp_path, monkeypatch, "2026-07", {}) == [original]
+    assert _collect(tmp_path, monkeypatch, "2026-06", {}) == [
+        {**original, "visits": "0", "months": ""}]
+
+
+def test_missing_history_preserves_the_review_total(tmp_path, monkeypatch, capsys):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("A", months="2026-06;2026-07", visits="5", status="rejected")])
+    before = queue.read_bytes()
+    for current in ({"A": 4}, {}):
+        _collect(tmp_path, monkeypatch, "2026-07", current)
+        assert queue.read_bytes() == before
+        assert "2026-06" in capsys.readouterr().err

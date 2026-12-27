@@ -81,6 +81,13 @@ above the summary line, and the list, the search and the responsive detail view 
 
 ## Data Update (monthly, local only)
 
+When rerunning stage 4 for a corrected month, keep the other listed months'
+`normalized_places.json` files available. The review CSV stores an aggregate, so the
+collector needs those contributions to replace or remove a month. A **total unchanged**
+warning means the row still carries the old figures. Restore the named inputs and rerun
+the corrected month before using the queue totals to prioritize merges. A first run for
+a new month can still add visits without the older files.
+
 Run by the operator; never in CI. Full cycle in `docs/workflows.md` → `data-update`.
 
 ```bash
