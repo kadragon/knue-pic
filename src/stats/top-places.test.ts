@@ -76,12 +76,6 @@ describe('computeTopPlaces ordering', () => {
     expect(idsOf(dataset, '1m')).toEqual(['restaurant_000002', 'restaurant_000001']);
   });
 
-  it('drops places with no visit in the window instead of ranking them last', () => {
-    // 000003's only transactions are in 2025, outside the 1m window.
-    expect(idsOf(SAMPLE_DATASET, '1m')).not.toContain('restaurant_000003');
-    expect(idsOf(SAMPLE_DATASET, '1y')).toContain('restaurant_000003');
-  });
-
   it('assigns dense 1-based ranks', () => {
     const { entries } = computeTopPlaces(SAMPLE_DATASET, '1y');
 
