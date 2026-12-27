@@ -388,3 +388,13 @@ def test_month_list_does_not_bridge_separate_ranges(monkeypatch, label, gap):
     _board(monkeypatch, [[_post(2, f"2026년 {label}"), _post(1, "2026년 7월~10월")]])
     kept, _ = fd.drop_superseded(fd.collect_posts(2026, gap, 2, 3))
     assert [p["nttNo"] for p in kept] == ["1"]
+
+
+@pytest.mark.parametrize("label", ["(수정)", "[수정]"])
+def test_moved_correction_keeps_program(label):
+    fund = [
+        ("2", "[Test] 교내사업 업무추진비 집행내역 2026년 7월"),
+        ("3", f"[Test] 교내사업 {label} 2026년 7월 업무추진비"),
+    ]
+    assert _kept(fund) == {"3"}
+    assert _kept([("1", "[Test] 2026년 7월 업무추진비"), *fund]) == {"1", "3"}

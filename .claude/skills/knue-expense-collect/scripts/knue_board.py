@@ -211,11 +211,12 @@ def program(title: str) -> str:
     body = _DEPT.sub("", title)
     hit = _MONTH.search(body)
     head = body[: hit.start()] if hit else ""
+    # A correction label can precede the date even when the disclosure follows it.
+    cleaned = _disclosure_head(head)
     if DISCLOSURE.search(head):
-        return _disclosure_head(head)
-    head = " ".join(head.split()).strip(" []()<>·-,")
+        return cleaned
     # Only the disclosure keyword tolerates internal spaces. Joining all words
     # would find 내역 across the word boundary in 교내 역량강화사업.
-    if any(word in head for word in _BOILERPLATE):
+    if any(word in cleaned for word in _BOILERPLATE):
         return ""
-    return head
+    return cleaned
