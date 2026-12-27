@@ -311,3 +311,13 @@ def test_spaced_title_on_plain_listing_replaces_older_post(monkeypatch):
     kept, superseded = fd.drop_superseded(posts)
     assert [p["nttNo"] for p in kept] == ["2"]
     assert [p["nttNo"] for p in superseded] == ["1"]
+
+
+@pytest.mark.parametrize(("label", "expected"), [
+    ("2025년 12월~2026년 2월", {(2025, 12), (2026, 1), (2026, 2)}),
+    ("2026년 7월 - 2026년 9월", {(2026, 7), (2026, 8), (2026, 9)}),
+    ("2026년 7월, 2026년 9월", {(2026, 7), (2026, 9)}),
+    ("2026년 7월 및 9월", {(2026, 7), (2026, 9)}),
+])
+def test_multi_month_title(label, expected):
+    assert fd.title_months(f"[Test] {label} 업무추진비") == expected
