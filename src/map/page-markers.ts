@@ -174,6 +174,14 @@ export interface PageMarkersOptions {
   onOpenCluster: (members: PlaceRecord[]) => void;
 }
 
+function detachOnRelease(marker: NaverMarker): void {
+  try {
+    marker.setMap(null);
+  } catch {
+    // A failed map can reject SDK calls. Continue releasing the other markers and the map.
+  }
+}
+
 /** Draws on `map`. Nothing stands until the first `setPlaces`. */
 export function createPageMarkers(
   api: NaverMapsApi,
@@ -369,9 +377,9 @@ export function createPageMarkers(
     },
     zoomChanged: recluster,
     clear: () => {
-      for (const entry of markers.values()) entry.marker.setMap(null);
+      for (const entry of markers.values()) detachOnRelease(entry.marker);
       markers.clear();
-      for (const marker of clusterMarkers.values()) marker.setMap(null);
+      for (const marker of clusterMarkers.values()) detachOnRelease(marker);
       clusterMarkers.clear();
     },
   };

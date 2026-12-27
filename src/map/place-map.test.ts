@@ -258,6 +258,19 @@ describe('renderPageMap', () => {
     expect(root.querySelector('.page-map-canvas')).toBeNull();
   });
 
+  it('still restores the page when a rejected map throws while detaching a marker', async () => {
+    const api = createFakeNaverApi(UNCLUSTERED);
+    const unavailable = vi.fn();
+    await page(api, undefined, { onUnavailable: unavailable });
+    vi.spyOn(api.markers[0]!, 'setMap').mockImplementation(() => { throw new Error('unavailable'); });
+
+    authFailureHook()!();
+
+    expect(unavailable).toHaveBeenCalledTimes(1);
+    expect(api.markers[1]!.attached.at(-1)).toBeNull();
+    expect(api.maps[0]!.destroyCalls).toBe(1);
+  });
+
   it('tells the page once however often the key is rejected', async () => {
     const unavailable = vi.fn();
     await page(createFakeNaverApi(UNCLUSTERED), [{ place: ALWAYS }], { onUnavailable: unavailable });
