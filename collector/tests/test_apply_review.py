@@ -280,3 +280,14 @@ def test_review_name_forms(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="matches 2 rows"):
         _run(monkeypatch, path, "--approve", "가")
     assert path.read_bytes() == before
+
+
+def test_concurrent_review_keeps_other_writers_temp_file(tmp_path, monkeypatch):
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("A")])
+    temp = tmp_path / "queue.csv.tmp"
+    temp.write_bytes(b"another writer")
+    with pytest.raises(SystemExit, match="queue.csv.tmp"):
+        _run(monkeypatch, path, "--approve", "A")
+    assert temp.read_bytes() == b"another writer"
+    assert _read_csv(path) == [_row("A")]

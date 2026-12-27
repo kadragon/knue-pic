@@ -505,3 +505,30 @@ def test_alias_name_forms(tmp_path, second, capsys):
     aliases.write_text(f'{{"가":"나","{second}":" 나 "}}', encoding="utf-8")
     assert load_aliases(aliases) == {"가": "나"}
     assert gc.report(str(queue), str(aliases)) == 0
+
+
+def test_concurrent_review_survives_month_run(tmp_path, monkeypatch):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("A", status="pending")])
+    month = tmp_path / "2026-07"
+    month.mkdir()
+    (month / "normalized_places.json").write_text(json.dumps({
+        "month": month.name, "places": [
+            {"canonicalName": "B", "displayName": "B", "rawNames": ["B"],
+             "visits": 1, "addresses": []}]}), encoding="utf-8")
+
+    def review_during_lookup(name, *_):
+        with monkeypatch.context() as context:
+            context.setattr(sys, "argv", ["apply_review.py", "--csv", str(queue), "--reject", "A"])
+            assert load_skill_script("apply_review").main() == 0
+        return [], name
+
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(gc, "lookup", review_during_lookup)
+    monkeypatch.setattr(sys, "argv", ["geocode_candidates.py", "--month", month.name,
+                                     "--out-dir", str(tmp_path), "--csv", str(queue)])
+    with pytest.raises(SystemExit, match="changed"):
+        gc.main()
+    rows, _ = gc.load_existing(str(queue))
+    assert [(r["canonical_name"], r["status"]) for r in rows] == [("A", "rejected")]
+    assert not (tmp_path / "queue.csv.tmp").exists()
