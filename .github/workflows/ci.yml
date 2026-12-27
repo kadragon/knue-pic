@@ -120,7 +120,13 @@ jobs:
           echo "validated=true" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [secret-scan, web-checks, collector-checks, validate-dataset]
+    # Build the validated dataset while the test suites run. Both still gate deployment.
+    needs: [secret-scan, validate-dataset]
+    # A failed-job rerun can reuse this build even when the deploy attempt changes.
+    env:
+      PAGES_ARTIFACT: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+    outputs:
+      artifact_name: ${{ env.PAGES_ARTIFACT }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -151,10 +157,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.validate-dataset.outputs.validated == 'true'
         with:
+          name: ${{ env.PAGES_ARTIFACT }}
           path: dist
+          retention-days: 30
 
   deploy:
-    needs: [build, validate-dataset]
+    needs: [build, web-checks, collector-checks, validate-dataset]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.validate-dataset.outputs.validated == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -166,3 +174,5 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}
