@@ -580,3 +580,9 @@ def test_read_timeout_stops_after_network_budget(monkeypatch):
     with pytest.raises(TimeoutError):
         gc.search("A", "id", "secret")
     assert sleeps == [1.0, 2.0]
+
+
+def test_coordinate_precision_does_not_hide_merge_candidates():
+    rows = [_row("A", lat="36.600", lng="127.30"), _row("B"),
+            _row("C", lat="36.6000001")]
+    assert gc.coordinate_clusters(rows) == [("36.6,127.3", rows[:2])]

@@ -35,9 +35,9 @@ from pathlib import Path
 
 # Run as a script, only this directory is importable; `collector` sits at the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-from collector.build_places import load_aliases, read_normalized  # noqa: E402
+from collector.build_places import load_aliases, parse_float, read_normalized  # noqa: E402
 from collector.review_queue import scan_queue  # noqa: E402
-from collector.validate import DatasetUnusable, normalize_name  # noqa: E402
+from collector.validate import DatasetUnusable, as_number, normalize_name  # noqa: E402
 
 # The 검색 API moved to NAVER Cloud Platform's NAVER API HUB, which changed both
 # the host and the auth header names. Keys issued on the old NAVER Developers
@@ -333,8 +333,10 @@ def coordinate_clusters(rows: list[dict]) -> list[tuple[str, list[dict]]]:
     for row in rows:
         if (row.get("status") or "").strip() != "approved":
             continue
-        lat, lng = (row.get("lat") or "").strip(), (row.get("lng") or "").strip()
-        if not lat or not lng:
+        # Compare the numeric values the build publishes, without rounding nearby points.
+        lat = as_number(parse_float(row.get("lat") or ""))
+        lng = as_number(parse_float(row.get("lng") or ""))
+        if lat is None or lng is None:
             continue
         groups.setdefault(f"{lat},{lng}", []).append(row)
 
