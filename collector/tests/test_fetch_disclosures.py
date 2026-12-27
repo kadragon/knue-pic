@@ -378,3 +378,13 @@ def test_year_before_disclosure_does_not_change_the_repost_key(prefix):
         ("1", f"{prefix} 2026년도 업무추진비 집행내역(2026년 7월)"),
         ("2", f"{prefix} 2026년 7월 업무추진비"),
     ]) == {"2"}
+
+
+@pytest.mark.parametrize(("label", "gap"), [
+    ("7월~8월 및 10월", 9),
+    ("7월 및 9~10월", 8),
+])
+def test_month_list_does_not_bridge_separate_ranges(monkeypatch, label, gap):
+    _board(monkeypatch, [[_post(2, f"2026년 {label}"), _post(1, "2026년 7월~10월")]])
+    kept, _ = fd.drop_superseded(fd.collect_posts(2026, gap, 2, 3))
+    assert [p["nttNo"] for p in kept] == ["1"]

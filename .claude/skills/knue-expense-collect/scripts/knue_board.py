@@ -168,12 +168,13 @@ def title_months(title: str) -> set[tuple[int, int]]:
     for chunk in _MONTH.finditer(body):
         y4, y2, tail = chunk.groups()
         year = int(y4) if y4 else 2000 + int(y2)
-        nums = [int(n) for n in re.findall(r"\d{1,2}", tail)]
-        if not nums:
-            continue
-        if re.search(r"[~\-]", tail) and len(nums) >= 2:
-            lo, hi = min(nums), max(nums)
-            nums = list(range(lo, hi + 1))
+        tokens = list(re.finditer(r"\d{1,2}", tail))
+        nums = [int(token.group()) for token in tokens]
+        # A list can contain ranges. Only fill the gap across an actual range separator.
+        for left, right in zip(tokens, tokens[1:]):
+            if re.fullmatch(r"\s*월?\s*[~-]\s*", tail[left.end():right.start()]):
+                lo, hi = sorted((int(left.group()), int(right.group())))
+                months.update((year, m) for m in range(lo + 1, hi) if 1 <= m <= 12)
         # Repeating the year starts a second regex match. Only a range
         # separator between matches implies the intervening months.
         separator = body[previous_end:chunk.start()].strip()
