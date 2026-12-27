@@ -128,7 +128,16 @@ def read_sheets(path: str) -> list[tuple[str, list[list]]]:
         import xlrd
 
         book = xlrd.open_workbook(path)
-        return [(ws.name, [[ws.cell_value(r, c) for c in range(ws.ncols)]
+
+        def cell_value(ws, r, c):
+            value = ws.cell_value(r, c)
+            # xlrd leaves dates as serial numbers even in 1904-based workbooks.
+            # A date style can also cover a numeric YYYYMMDD or a time.
+            if book.datemode and ws.cell_type(r, c) == xlrd.XL_CELL_DATE and 20_000 <= value <= 80_000:
+                return xlrd.xldate_as_datetime(value, book.datemode)
+            return value
+
+        return [(ws.name, [[cell_value(ws, r, c) for c in range(ws.ncols)]
                            for r in range(ws.nrows)])
                 for ws in book.sheets()]
     raise ValueError(f"unsupported spreadsheet: {path}")
