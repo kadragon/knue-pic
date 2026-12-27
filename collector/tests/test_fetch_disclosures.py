@@ -329,3 +329,11 @@ def test_program_words_stay_separate(fund):
         ("1", f"[Test] {fund} 2026년 8월 업무추진비"),
         ("2", "[Test] 2026년 8월 업무추진비"),
     ]) == {"1", "2"}
+
+
+def test_unbracketed_spaced_repost_counts_once(monkeypatch):
+    _board(monkeypatch, [[("1", "재무과 업무추진비 2026년 7월"),
+                          ("2", "재무과 업무 추진비 2026년 7월")]])
+    kept, superseded = fd.drop_superseded(fd.collect_posts(2026, 7, 2, 3))
+    assert [(p["nttNo"], p["department"]) for p in kept] == [("2", "재무과")]
+    assert [p["nttNo"] for p in superseded] == ["1"]

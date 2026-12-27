@@ -27,6 +27,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from knue_board import (  # noqa: E402
+    DISCLOSURE,
+    KEYWORD,
     attachments,
     department,
     download_attachment,
@@ -37,7 +39,6 @@ from knue_board import (  # noqa: E402
     title_months,
 )
 
-KEYWORD = "업무추진비"
 # 총장 업무추진비 is published without a 사용처 column, so no place can be
 # derived from it. Skipping it here keeps stage 2's failure log meaningful.
 SKIP_DEPARTMENTS = {"비서실"}
@@ -97,7 +98,7 @@ def collect_posts(year: int, month: int, max_pages: int, quiet_pages: int) -> li
             hit_this_page = False
             dated_this_page: list[set[tuple[int, int]]] = []
             for ntt_no, title in rows:
-                if KEYWORD not in "".join(title.split()):
+                if not DISCLOSURE.search(title):
                     continue
                 months = title_months(title)
                 if months:

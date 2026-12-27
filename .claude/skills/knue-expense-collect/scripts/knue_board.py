@@ -116,6 +116,8 @@ def download_attachment(atch_no: str, retries: int = 3) -> tuple[str, bytes]:
 
 # --- title parsing -----------------------------------------------------------
 
+KEYWORD = "업무추진비"
+DISCLOSURE = re.compile(r"\s*".join(KEYWORD))
 _DEPT = re.compile(r"^\[\s*([^\]]+?)\s*\]")
 
 
@@ -123,8 +125,9 @@ def department(title: str) -> str:
     hit = _DEPT.match(title)
     if hit:
         return hit.group(1).strip()
-    # A few posts omit the bracket; fall back to the text before the first digit.
-    return title.split("20")[0].strip(" []") or title.strip()
+    # Unbracketed posts sometimes put the disclosure keyword before the year.
+    head = title.split("20", 1)[0]
+    return DISCLOSURE.sub("", head).strip(" []") or title.strip()
 
 
 # The tail is greedy so that "2026년 2월~6월" yields the whole range rather than
@@ -190,6 +193,6 @@ def program(title: str) -> str:
     head = " ".join(head.split()).strip(" []()<>·-,")
     # Only the disclosure keyword tolerates internal spaces. Joining all words
     # would find 내역 across the word boundary in 교내 역량강화사업.
-    if "업무추진비" in head.replace(" ", "") or any(word in head for word in _BOILERPLATE):
+    if DISCLOSURE.search(head) or any(word in head for word in _BOILERPLATE):
         return ""
     return head
