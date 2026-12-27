@@ -490,6 +490,9 @@ export function renderTopPlaces(
       // An entry queued before the list was replaced can still arrive after `disconnect()`. Paging
       // then would report the old list's rows, and the map would print ranks no row shows.
       if (sentinelObservers.get(container) !== watching) return;
+      // Tabbing to the button can itself scroll it into view. Keep it still so the next Tab
+      // can reach search, and leave loading the next page to explicit activation.
+      if (document.activeElement === more) return;
       if (entries.some((entry) => entry.isIntersecting)) appendPage();
     });
     observer = watching;

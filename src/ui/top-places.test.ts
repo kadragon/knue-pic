@@ -240,6 +240,38 @@ describe('renderTopPlaces', () => {
     }
   });
 
+  it('lets Tab pass the paging button without the observer moving it out of view', () => {
+    let intersect: () => void;
+    class FakeObserver {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        intersect = () => { callback([{ isIntersecting: true }]); };
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING, {
+        pageSize: 2,
+      });
+      const more = container.querySelector<HTMLButtonElement>('.top-places-more-button')!;
+      more.focus();
+      intersect!();
+      expect(document.activeElement).toBe(more);
+      expect(container.querySelectorAll('.top-place-body')).toHaveLength(2);
+
+      more.blur();
+      intersect!();
+      expect(container.querySelectorAll('.top-place-body')).toHaveLength(4);
+    } finally {
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('moves focus to the first new row even when another page remains', () => {
     const container = document.createElement('div');
     document.body.append(container);
