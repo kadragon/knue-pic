@@ -446,6 +446,64 @@ def report(csv_path: str, aliases_path: str) -> int:
     return 0
 
 
+def monthly_places(out_dir: Path, month: str) -> dict[str, dict]:
+    path = out_dir / month / "normalized_places.json"
+    places = {}
+    for place in read_normalized(path)["places"]:
+        name = join_name(place.get("canonicalName")) if isinstance(place, dict) else ""
+        if not name or type(place.get("visits")) is not int or place["visits"] < 1:
+            raise DatasetUnusable(f"{path}: invalid name or visit count — rerun normalize_places.py")
+        if name in places:
+            raise DatasetUnusable(f"{path} repeats a canonical name — "
+                                  "rerun normalize_places.py for this month")
+        places[name] = place
+    return places
+
+
+def refresh_visits(rows: list[dict], out_dir: Path, month: str, places: dict[str, dict]) -> int:
+    """Rebuild overlapping totals from their listed months, including removals.
+
+    A first visit in a new month can be added to a legacy aggregate. On a rerun
+    the CSV cannot tell us how much to subtract, so keep the entire row intact
+    if any other contribution cannot be recovered.
+    """
+    history: dict[str, dict[str, int]] = {}
+    updated = 0
+    for row in rows:
+        name = join_name(row["canonical_name"])
+        months = set(filter(None, row["months"].split(";")))
+        if month not in months and name not in places:
+            continue
+        if month in months:
+            months.remove(month)
+            for prior in months:
+                if not re.fullmatch(r"\d{4}-\d{2}", prior):
+                    raise DatasetUnusable(f"Invalid month in review queue: {prior!r}")
+                if prior not in history:
+                    path = out_dir / prior / "normalized_places.json"
+                    old = monthly_places(out_dir, prior) if path.exists() else {}
+                    history[prior] = {key: p["visits"] for key, p in old.items()}
+            missing = sorted(m for m in months if name not in history[m])
+            if missing:
+                print(f"{name}: missing {', '.join(missing)} visits — total unchanged. "
+                      f"Restore the normalized files and rerun {month}.", file=sys.stderr)
+                continue
+            total = sum(history[m][name] for m in months)
+        else:
+            try:
+                total = int(row["visits"] or 0)
+            except ValueError as exc:
+                raise DatasetUnusable(f"{name}: invalid visit total in review queue") from exc
+        if name in places:
+            months.add(month)
+            total += places[name]["visits"]
+        listed = ";".join(sorted(months))
+        if (str(total), listed) != (row["visits"], row["months"]):
+            row.update(visits=str(total), months=listed)
+            updated += 1
+    return updated
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--month", help="target month, YYYY-MM")
@@ -470,19 +528,11 @@ def main() -> int:
         return 2
 
     client_id, secret = credentials()
-    root = os.path.join(args.out_dir, args.month)
+    out_dir = Path(args.out_dir)
     try:
-        places = read_normalized(Path(root) / "normalized_places.json")["places"]
+        places = monthly_places(out_dir, args.month)
     except DatasetUnusable as exc:
         print(exc, file=sys.stderr)
-        return 2
-
-    # Older month files could split one name across entries. The month guard
-    # would count only the first entry for a known name, or append two new rows.
-    names = [join_name(place["canonicalName"]) for place in places]
-    if len(set(names)) != len(names):
-        print(f"{root}/normalized_places.json repeats a canonical name — "
-              "rerun normalize_places.py for this month", file=sys.stderr)
         return 2
 
     snapshot = queue_snapshot(args.csv)
@@ -492,24 +542,20 @@ def main() -> int:
         by_name.setdefault(join_name(row.get("canonical_name")), []).append(row)
     new_rows: list[dict] = []
     failures: list[str] = []
-    counts = {"updated": 0, "no_hit": 0, "out_of_region": 0, "non_food": 0}
-
-    for name, place in zip(names, places):
-        matches = by_name.get(name, [])
-        if len(matches) > 1:
+    for name, matches in by_name.items():
+        if len(matches) > 1 and (name in places or any(
+                args.month in row["months"].split(";") for row in matches)):
             print(f"{args.csv}: {name!r} matches {len(matches)} rows — resolve the duplicate "
                   "before updating the queue", file=sys.stderr)
             return 2
-        if matches:
-            seen = matches[0]
-            # Refresh the counts a reviewer uses to judge, but never re-geocode
-            # and never touch status or any column they filled in.
-            months = [m for m in (seen.get("months") or "").split(";") if m]
-            if args.month not in months:
-                months.append(args.month)
-                seen["months"] = ";".join(sorted(months))
-                seen["visits"] = str(int(seen.get("visits") or 0) + place["visits"])
-                counts["updated"] += 1
+    try:
+        updated = refresh_visits(existing_rows, out_dir, args.month, places)
+    except DatasetUnusable as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    counts = {"updated": updated, "no_hit": 0, "out_of_region": 0, "non_food": 0}
+    for name, place in places.items():
+        if name in by_name:
             continue
         try:
             items, query = lookup(place["canonicalName"], client_id, secret)

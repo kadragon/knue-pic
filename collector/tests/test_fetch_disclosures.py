@@ -337,3 +337,44 @@ def test_unbracketed_spaced_repost_counts_once(monkeypatch):
     kept, superseded = fd.drop_superseded(fd.collect_posts(2026, 7, 2, 3))
     assert [(p["nttNo"], p["department"]) for p in kept] == [("2", "재무과")]
     assert [p["nttNo"] for p in superseded] == ["1"]
+
+
+@pytest.mark.parametrize("prefix", ["재무과", "재무과 교내 역량강화사업", "[재무과] 교내 역량강화사업"])
+@pytest.mark.parametrize("wording", ["업무추진비 집행내역", "업무 추진비 사용 내역 공개"])
+def test_repost_with_disclosure_before_year(monkeypatch, prefix, wording):
+    _board(monkeypatch, [[("9", f"{prefix} {wording} 2026년 7월"),
+                          ("10", f"{prefix} 2026년 7월 업무추진비")]])
+    kept, superseded = fd.drop_superseded(fd.collect_posts(2026, 7, 2, 3))
+    assert [p["nttNo"] for p in kept] == ["10"]
+    assert [p["nttNo"] for p in superseded] == ["9"]
+
+
+@pytest.mark.parametrize("department", ["재무과", "[재무과]"])
+def test_disclosure_wording_does_not_hide_funds(department):
+    assert _kept([
+        ("1", f"{department} 업무추진비 집행내역 2026년 7월"),
+        ("2", f"{department} 교내 역량강화사업 업무 추진비 집행 내역 2026년 7월"),
+        ("3", f"{department} 업무추진비 국립대학육성사업 2026년 7월"),
+        ("4", "교육과 업무추진비 집행내역 2026년 7월"),
+    ]) == {"1", "2", "3", "4"}
+
+
+@pytest.mark.parametrize("wording", [
+    "업무추진비 집행내역(수정)", "업무추진비 집행현황", "업무추진비 및 상품권 사용 내역",
+    "상품권 및 업무추진비 사용내역", "수의계약 및 업무추진비 사용내역",
+    "2026년도 상품권 구매내역 및 업무추진비",
+])
+@pytest.mark.parametrize("prefix", ["[재무과]", "재무과 교내 역량강화사업"])
+def test_correction_labels_do_not_split_reposts(prefix, wording):
+    assert _kept([
+        ("1", f"{prefix} 2026년 7월 업무추진비"),
+        ("2", f"{prefix} {wording} 2026년 7월"),
+    ]) == {"2"}
+
+
+@pytest.mark.parametrize("prefix", ["재무과", "[재무과]", "[재무과] 교내 역량강화사업", "비서실"])
+def test_year_before_disclosure_does_not_change_the_repost_key(prefix):
+    assert _kept([
+        ("1", f"{prefix} 2026년도 업무추진비 집행내역(2026년 7월)"),
+        ("2", f"{prefix} 2026년 7월 업무추진비"),
+    ]) == {"2"}
