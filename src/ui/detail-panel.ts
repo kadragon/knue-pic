@@ -85,6 +85,8 @@ export function createDetailPanel(
     panel.append(back, body);
     container.append(panel);
     body.querySelector<HTMLElement>('.place-detail')?.focus();
+    // Focusing a tall card can centre its statistics and clip both the name and the way back.
+    back.scrollIntoView?.({ block: 'nearest' });
   }
 
   function show(next: PlaceDetail | null): void {
