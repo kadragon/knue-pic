@@ -205,6 +205,29 @@ describe('loadPlacesDataset', () => {
     );
   });
 
+  it('reports an interrupted download separately from malformed JSON', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) { controller.error(new TypeError('connection lost')); },
+    });
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(body));
+    await expect(loadPlacesDataset({ fetchImpl })).rejects.toThrow(/Could not read/);
+  });
+
+  it('reports a timeout after headers while the body is still downloading', async () => {
+    const fetchImpl: typeof fetch = (_url, init) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return Promise.resolve(new Response(body));
+    };
+
+    await expect(loadPlacesDataset({ fetchImpl, timeoutMs: 1 })).rejects.toThrow(
+      /did not respond within 1ms/,
+    );
+  });
+
   it('reports a schema violation as a load failure, not a partial dataset', async () => {
     const payload = validPayload();
     firstPlace(payload)['lat'] = 'unknown';
