@@ -112,27 +112,28 @@ def _call(backend: str, query: str, client_id: str, secret: str, display: int) -
     return payload.get("items", [])
 
 
-def search(query: str, client_id: str, secret: str, display: int = 5,
-           rate_limit_tries: int = 0, network_tries: int = 0) -> list[dict]:
+def search(query: str, client_id: str, secret: str, display: int = 5) -> list[dict]:
     """Query the active backend, picking one on the first call."""
     global _active
     order = [_active] if _active else list(BACKENDS)
     last: Exception | None = None
-    for backend in order:
+    rate_limit_tries = network_tries = 0
+    # Keep a retry on the current gateway until a definitive response selects another.
+    while order:
+        backend = order[0]
         try:
             items = _call(backend, query, client_id, secret, display)
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
-                # Bounded: an endpoint that answers 429 forever would otherwise
-                # recurse until RecursionError, losing the whole run's work.
                 if rate_limit_tries >= MAX_RATE_LIMIT_RETRIES:
                     raise
-                time.sleep(2.0 * (rate_limit_tries + 1))
-                return search(query, client_id, secret, display,
-                              rate_limit_tries + 1, network_tries)
+                rate_limit_tries += 1
+                time.sleep(2.0 * rate_limit_tries)
+                continue
             # 401/403/404 means these credentials belong to the other gateway.
             if exc.code in (401, 403, 404) and _active is None:
                 last = exc
+                order.pop(0)
                 continue
             raise
         except (urllib.error.URLError, TimeoutError) as exc:
@@ -140,12 +141,13 @@ def search(query: str, client_id: str, secret: str, display: int = 5,
             # Retry it on the same gateway even during the first lookup.
             if _active is None and not isinstance(exc, TimeoutError):
                 last = exc
+                order.pop(0)
                 continue
             if network_tries >= 2:
                 raise
-            time.sleep(1.0 + network_tries)
-            return search(query, client_id, secret, display,
-                          rate_limit_tries, network_tries + 1)
+            network_tries += 1
+            time.sleep(float(network_tries))
+            continue
         _active = backend
         return items
     raise SystemExit(
