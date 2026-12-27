@@ -301,3 +301,13 @@ def test_empty_rerun_keeps_previous_manifest(tmp_path, monkeypatch):
     monkeypatch.setattr("sys.argv", ["fetch", "--month", root.name, "--out-dir", str(tmp_path)])
     assert fd.main() == 1
     assert manifest.read_bytes() == previous
+
+
+def test_spaced_title_on_plain_listing_replaces_older_post(monkeypatch):
+    page = ('<a href="?nttNo=1">[Test] 업무추진비 2026년 7월</a>'
+            '<a href="?nttNo=2">[Test] 업무 추진비 2026년 7월</a>')
+    monkeypatch.setattr(fd, "fetch_text", lambda url: "" if "searchCnd" in url else page)
+    posts = fd.collect_posts(2026, 7, max_pages=2, quiet_pages=3)
+    kept, superseded = fd.drop_superseded(posts)
+    assert [p["nttNo"] for p in kept] == ["2"]
+    assert [p["nttNo"] for p in superseded] == ["1"]

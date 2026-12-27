@@ -180,6 +180,7 @@ def program(title: str) -> str:
     hit = _MONTH.search(body)
     head = body[: hit.start()] if hit else ""
     head = " ".join(head.split()).strip(" []()<>·-,")
-    if any(word in head for word in _BOILERPLATE):
+    compact = head.replace(" ", "")
+    if any(word in compact for word in _BOILERPLATE):
         return ""
     return head

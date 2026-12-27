@@ -55,7 +55,7 @@ def collect_posts(year: int, month: int, max_pages: int, quiet_pages: int) -> li
 
     Both traversals are cheap and each catches something the other misses:
     the search skips unrelated notices, the plain listing catches posts whose
-    title spells 업무추진비 differently or omits it in a combined disclosure.
+    title splits 업무추진비 with spaces.
 
     The stop rule is positional. The board is ordered newest first, so the
     quiet-page budget only becomes a stop rule once PAGES_PAST_TARGET pages in
@@ -97,7 +97,7 @@ def collect_posts(year: int, month: int, max_pages: int, quiet_pages: int) -> li
             hit_this_page = False
             dated_this_page: list[set[tuple[int, int]]] = []
             for ntt_no, title in rows:
-                if KEYWORD not in title:
+                if KEYWORD not in "".join(title.split()):
                     continue
                 months = title_months(title)
                 if months:
