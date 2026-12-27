@@ -121,13 +121,25 @@ DISCLOSURE = re.compile(r"\s*".join(KEYWORD))
 _DEPT = re.compile(r"^\[\s*([^\]]+?)\s*\]")
 
 
+# Remove standard wording as a phrase. A fund on either side of it is
+# still part of the repost key, even when the department has no brackets.
+_DISCLOSURE_PHRASE = re.compile(
+    DISCLOSURE.pattern + r"(?:\s*(?:집행|사용|내역|공개|수정))*(?=$|[\s()\[\]<>·,.-])"
+)
+
+
+def _disclosure_head(head: str) -> str:
+    return " ".join(_DISCLOSURE_PHRASE.sub(" ", head).split()).strip(" []()<>·-,")
+
+
 def department(title: str) -> str:
     hit = _DEPT.match(title)
     if hit:
         return hit.group(1).strip()
     # Unbracketed posts sometimes put the disclosure keyword before the year.
-    head = title.split("20", 1)[0]
-    return DISCLOSURE.sub("", head).strip(" []") or title.strip()
+    month = _MONTH.search(title)
+    head = title[:month.start()] if month else title.split("20", 1)[0]
+    return _disclosure_head(head) or title.strip()
 
 
 # The tail is greedy so that "2026년 2월~6월" yields the whole range rather than
@@ -190,9 +202,11 @@ def program(title: str) -> str:
     body = _DEPT.sub("", title)
     hit = _MONTH.search(body)
     head = body[: hit.start()] if hit else ""
+    if DISCLOSURE.search(head):
+        return _disclosure_head(head)
     head = " ".join(head.split()).strip(" []()<>·-,")
     # Only the disclosure keyword tolerates internal spaces. Joining all words
     # would find 내역 across the word boundary in 교내 역량강화사업.
-    if DISCLOSURE.search(head) or any(word in head for word in _BOILERPLATE):
+    if any(word in head for word in _BOILERPLATE):
         return ""
     return head
