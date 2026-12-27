@@ -131,6 +131,8 @@ _DISCLOSURE_PHRASE = re.compile(
 
 
 def _disclosure_head(head: str) -> str:
+    # A leading fiscal year can repeat the year inside the parenthesized month.
+    head = re.sub(r"(?<!\d)20\d{2}(?:\s*(?:학년도|년도?))?(?=\s*" + DISCLOSURE.pattern + ")", " ", head)
     head = re.sub(r"\(\s*수정\s*\)|\[\s*수정\s*\]", " ", head)
     return " ".join(_DISCLOSURE_PHRASE.sub(" ", head).split()).strip(" []()<>·-,")
 

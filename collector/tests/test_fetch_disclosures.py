@@ -368,3 +368,11 @@ def test_correction_labels_do_not_split_reposts(prefix, wording):
         ("1", f"{prefix} 2026년 7월 업무추진비"),
         ("2", f"{prefix} {wording} 2026년 7월"),
     ]) == {"2"}
+
+
+@pytest.mark.parametrize("prefix", ["재무과", "[재무과]", "[재무과] 교내 역량강화사업", "비서실"])
+def test_year_before_disclosure_does_not_change_the_repost_key(prefix):
+    assert _kept([
+        ("1", f"{prefix} 2026년도 업무추진비 집행내역(2026년 7월)"),
+        ("2", f"{prefix} 2026년 7월 업무추진비"),
+    ]) == {"2"}
