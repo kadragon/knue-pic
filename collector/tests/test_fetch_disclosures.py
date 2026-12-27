@@ -378,3 +378,29 @@ def test_year_before_disclosure_does_not_change_the_repost_key(prefix):
         ("1", f"{prefix} 2026년도 업무추진비 집행내역(2026년 7월)"),
         ("2", f"{prefix} 2026년 7월 업무추진비"),
     ]) == {"2"}
+
+
+@pytest.mark.parametrize(("label", "gap"), [
+    ("7월~8월 및 10월", 9),
+    ("7월 및 9~10월", 8),
+])
+def test_month_list_does_not_bridge_separate_ranges(monkeypatch, label, gap):
+    _board(monkeypatch, [[_post(2, f"2026년 {label}"), _post(1, "2026년 7월~10월")]])
+    kept, _ = fd.drop_superseded(fd.collect_posts(2026, gap, 2, 3))
+    assert [p["nttNo"] for p in kept] == ["1"]
+
+
+@pytest.mark.parametrize("label", ["(수정)", "[수정]"])
+def test_moved_correction_keeps_program(label):
+    fund = [
+        ("2", "[Test] 교내사업 업무추진비 집행내역 2026년 7월"),
+        ("3", f"[Test] 교내사업 {label} 2026년 7월 업무추진비"),
+    ]
+    assert _kept(fund) == {"3"}
+    assert _kept([("1", "[Test] 2026년 7월 업무추진비"), *fund]) == {"1", "3"}
+
+
+@pytest.mark.parametrize("separator", ["~~", "월,~", "월 -- "])
+def test_irregular_range_still_includes_middle_month(monkeypatch, separator):
+    _board(monkeypatch, [[_post(1, f"2026년 7{separator}9월")]])
+    assert [p["nttNo"] for p in fd.collect_posts(2026, 8, 2, 3)] == ["1"]

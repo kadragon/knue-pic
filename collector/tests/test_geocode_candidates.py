@@ -19,6 +19,7 @@ import os
 import subprocess
 import sys
 import unicodedata
+from urllib.error import HTTPError
 
 import pytest
 
@@ -635,3 +636,26 @@ def test_single_local_match_still_needs_review(tmp_path, monkeypatch):
     monkeypatch.setattr(gc, "lookup", lambda name, *_: ([match], name))
     row, = _collect(tmp_path, monkeypatch, "2026-07", {"Shop": 1})
     assert (row["candidate_count"], row["status"]) == ("1", "pending")
+
+
+@pytest.mark.parametrize("failure", [TimeoutError("read timed out"),
+                                     HTTPError("", 429, "busy", {}, None)])
+def test_retry_stays_on_fallback(monkeypatch, failure):
+    calls = []
+
+    def reply(backend, *_):
+        calls.append(backend)
+        if backend == "ncp":
+            if len(calls) > 1:
+                raise TimeoutError("unavailable")
+            raise HTTPError("", 401, "wrong gateway", {}, None)
+        if calls.count("legacy") == 1:
+            raise failure
+        return [{"title": "A"}]
+
+    monkeypatch.setattr(gc, "_active", None)
+    monkeypatch.setattr(gc, "_call", reply)
+    monkeypatch.setattr(gc.time, "sleep", lambda _: None)
+    assert gc.search("A", "id", "secret") == [{"title": "A"}]
+    assert calls == ["ncp", "legacy", "legacy"]
+    assert gc.active_backend() == "legacy"
