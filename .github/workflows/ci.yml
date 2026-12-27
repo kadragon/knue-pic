@@ -120,7 +120,8 @@ jobs:
           echo "validated=true" >> "$GITHUB_OUTPUT"
 
   build:
-    needs: [secret-scan, web-checks, collector-checks, validate-dataset]
+    # Build the validated dataset while the test suites run. Both still gate deployment.
+    needs: [secret-scan, validate-dataset]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -154,7 +155,7 @@ jobs:
           path: dist
 
   deploy:
-    needs: [build, validate-dataset]
+    needs: [build, web-checks, collector-checks, validate-dataset]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.validate-dataset.outputs.validated == 'true'
     runs-on: ubuntu-latest
     permissions:
