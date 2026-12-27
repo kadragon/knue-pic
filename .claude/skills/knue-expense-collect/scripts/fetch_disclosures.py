@@ -242,11 +242,7 @@ def main() -> int:
         "skippedDepartments": skipped,
         "supersededPosts": superseded,
     }
-    with open(os.path.join(root, "posts.json"), "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, ensure_ascii=False, indent=1)
-
     total_files = sum(len(p["files"]) for p in posts)
-    print(f"{args.month}: {len(posts)} posts, {total_files} attachments -> {root}")
     for post in superseded:
         print(f"  superseded: {post['nttNo']} {post['title']}")
     for post in skipped:
@@ -257,6 +253,10 @@ def main() -> int:
               " either the month was never published or the cap was hit first.",
               file=sys.stderr)
         return 1
+    with open(os.path.join(root, "posts.json"), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, ensure_ascii=False, indent=1)
+
+    print(f"{args.month}: {len(posts)} posts, {total_files} attachments -> {root}")
     return 0
 
 

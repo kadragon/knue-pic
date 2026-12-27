@@ -289,3 +289,15 @@ def test_an_unbracketed_department_is_not_read_as_a_program():
         ("70001", "재무과 2025년 8월 업무추진비 집행내역"),
         ("70002", "[재무과] 2025년 8월 업무추진비 집행내역"),
     ]) == {"70002"}
+
+
+def test_empty_rerun_keeps_previous_manifest(tmp_path, monkeypatch):
+    root = tmp_path / "2026-07"
+    root.mkdir()
+    manifest = root / "posts.json"
+    previous = b'{"month":"2026-07","posts":[{"nttNo":"1","files":[]}]}'
+    manifest.write_bytes(previous)
+    _board(monkeypatch, [])
+    monkeypatch.setattr("sys.argv", ["fetch", "--month", root.name, "--out-dir", str(tmp_path)])
+    assert fd.main() == 1
+    assert manifest.read_bytes() == previous
