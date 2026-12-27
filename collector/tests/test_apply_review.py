@@ -280,3 +280,28 @@ def test_review_name_forms(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="matches 2 rows"):
         _run(monkeypatch, path, "--approve", "가")
     assert path.read_bytes() == before
+
+
+def test_concurrent_review_keeps_other_writers_temp_file(tmp_path, monkeypatch):
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row("A")])
+    temp = tmp_path / "queue.csv.tmp"
+    temp.write_bytes(b"another writer")
+    with pytest.raises(SystemExit, match="queue.csv.tmp"):
+        _run(monkeypatch, path, "--approve", "A")
+    assert temp.read_bytes() == b"another writer"
+    assert _read_csv(path) == [_row("A")]
+
+
+def test_repeated_verdict_flags_keep_every_name(tmp_path, monkeypatch):
+    path = tmp_path / "queue.csv"
+    _write_csv(path, [_row(name) for name in "ABCD"])
+    assert _run(monkeypatch, path, "--approve", "A", "--reject", "B",
+                "--approve", "C", "--reject", "D") == 0
+    assert [r["status"] for r in _read_csv(path)] == [
+        "approved", "rejected", "approved", "rejected"]
+
+    before = path.read_bytes()
+    with pytest.raises(SystemExit, match="both approved and rejected"):
+        _run(monkeypatch, path, "--approve", "B", "--approve", "D", "--reject", "B")
+    assert path.read_bytes() == before

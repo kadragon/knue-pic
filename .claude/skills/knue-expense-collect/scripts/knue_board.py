@@ -116,6 +116,8 @@ def download_attachment(atch_no: str, retries: int = 3) -> tuple[str, bytes]:
 
 # --- title parsing -----------------------------------------------------------
 
+KEYWORD = "업무추진비"
+DISCLOSURE = re.compile(r"\s*".join(KEYWORD))
 _DEPT = re.compile(r"^\[\s*([^\]]+?)\s*\]")
 
 
@@ -123,13 +125,14 @@ def department(title: str) -> str:
     hit = _DEPT.match(title)
     if hit:
         return hit.group(1).strip()
-    # A few posts omit the bracket; fall back to the text before the first digit.
-    return title.split("20")[0].strip(" []") or title.strip()
+    # Unbracketed posts sometimes put the disclosure keyword before the year.
+    head = title.split("20", 1)[0]
+    return DISCLOSURE.sub("", head).strip(" []") or title.strip()
 
 
 # The tail is greedy so that "2026년 2월~6월" yields the whole range rather than
 # stopping at the first 월.
-_MONTH = re.compile(r"(?:(\d{4})|'?(\d{2}))\s*(?:년|\.)\s*([0-9,~\-\s월]*\d)\s*월")
+_MONTH = re.compile(r"(?:(\d{4})|'?(\d{2}))\s*(?:년|\.)\s*([0-9,~\-\s월및]*\d)\s*월")
 
 def title_months(title: str) -> set[tuple[int, int]]:
     """Best-effort (year, month) set from a post title.
@@ -140,6 +143,8 @@ def title_months(title: str) -> set[tuple[int, int]]:
     """
     body = _DEPT.sub("", title)
     months: set[tuple[int, int]] = set()
+    previous_end = 0
+    previous_month = None
     for chunk in _MONTH.finditer(body):
         y4, y2, tail = chunk.groups()
         year = int(y4) if y4 else 2000 + int(y2)
@@ -149,9 +154,15 @@ def title_months(title: str) -> set[tuple[int, int]]:
         if re.search(r"[~\-]", tail) and len(nums) >= 2:
             lo, hi = min(nums), max(nums)
             nums = list(range(lo, hi + 1))
-        for m in nums:
-            if 1 <= m <= 12:
-                months.add((year, m))
+        # Repeating the year starts a second regex match. Only a range
+        # separator between matches implies the intervening months.
+        separator = body[previous_end:chunk.start()].strip()
+        if previous_month is not None and separator in {"~", "-"} and 1 <= nums[0] <= 12:
+            for index in range(previous_month + 1, year * 12 + nums[0] - 1):
+                months.add((index // 12, index % 12 + 1))
+        months.update((year, m) for m in nums if 1 <= m <= 12)
+        previous_end = chunk.end()
+        previous_month = year * 12 + nums[-1] - 1 if 1 <= nums[-1] <= 12 else None
     return months
 
 
@@ -159,7 +170,7 @@ def title_months(title: str) -> set[tuple[int, int]]:
 # fund name. "[제3대학] 업무추진비 사용 내역 공개(2026. 6~7월 )" puts the whole
 # standard phrase ahead of the month; reading that as a program would split a
 # department from its own re-posts.
-_BOILERPLATE = ("업무추진비", "수의계약", "집행", "사용", "내역", "공개", "상품권", "수정")
+_BOILERPLATE = ("수의계약", "집행", "사용", "내역", "공개", "상품권", "수정")
 
 
 def program(title: str) -> str:
@@ -180,6 +191,8 @@ def program(title: str) -> str:
     hit = _MONTH.search(body)
     head = body[: hit.start()] if hit else ""
     head = " ".join(head.split()).strip(" []()<>·-,")
-    if any(word in head for word in _BOILERPLATE):
+    # Only the disclosure keyword tolerates internal spaces. Joining all words
+    # would find 내역 across the word boundary in 교내 역량강화사업.
+    if DISCLOSURE.search(head) or any(word in head for word in _BOILERPLATE):
         return ""
     return head

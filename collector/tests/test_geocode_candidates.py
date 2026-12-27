@@ -452,10 +452,10 @@ def test_a_month_run_stops_before_any_lookup_when_a_row_has_extra_cells(
     assert queue.read_bytes() == before
 
 
-def test_monthly_name_forms(tmp_path, monkeypatch):
+@pytest.mark.parametrize("variant", [unicodedata.normalize("NFD", "가"), "\ufeff가", "가\ufeff"])
+def test_monthly_name_forms(tmp_path, monkeypatch, variant):
     month = tmp_path / "2026-07"
     month.mkdir()
-    variant = unicodedata.normalize("NFD", "가")
     rows = [{"venue": name, "amount": 1, "date": "2026-07-01"}
             for name in [variant, "가"]]
     (month / "raw_transactions.json").write_text(json.dumps({"transactions": rows}))
@@ -505,3 +505,84 @@ def test_alias_name_forms(tmp_path, second, capsys):
     aliases.write_text(f'{{"가":"나","{second}":" 나 "}}', encoding="utf-8")
     assert load_aliases(aliases) == {"가": "나"}
     assert gc.report(str(queue), str(aliases)) == 0
+
+
+def test_concurrent_review_survives_month_run(tmp_path, monkeypatch):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("A", status="pending")])
+    month = tmp_path / "2026-07"
+    month.mkdir()
+    (month / "normalized_places.json").write_text(json.dumps({
+        "month": month.name, "places": [
+            {"canonicalName": "B", "displayName": "B", "rawNames": ["B"],
+             "visits": 1, "addresses": []}]}), encoding="utf-8")
+
+    def review_during_lookup(name, *_):
+        with monkeypatch.context() as context:
+            context.setattr(sys, "argv", ["apply_review.py", "--csv", str(queue), "--reject", "A"])
+            assert load_skill_script("apply_review").main() == 0
+        return [], name
+
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(gc, "lookup", review_during_lookup)
+    monkeypatch.setattr(sys, "argv", ["geocode_candidates.py", "--month", month.name,
+                                     "--out-dir", str(tmp_path), "--csv", str(queue)])
+    with pytest.raises(SystemExit, match="changed"):
+        gc.main()
+    rows, _ = gc.load_existing(str(queue))
+    assert [(r["canonical_name"], r["status"]) for r in rows] == [("A", "rejected")]
+    assert not (tmp_path / "queue.csv.tmp").exists()
+
+
+def test_mixed_month_cannot_add_visits_to_queue(tmp_path, monkeypatch):
+    queue = tmp_path / "queue.csv"
+    _write_csv(queue, [_row("A", months="2026-06")])
+    before = queue.read_bytes()
+    month = tmp_path / "2026-07"
+    month.mkdir()
+    (month / "normalized_places.json").write_text(json.dumps({
+        "month": "2026-06", "places": [{"canonicalName": "A", "visits": 1}]}), encoding="utf-8")
+    monkeypatch.setattr(gc, "credentials", lambda: ("id", "secret"))
+    monkeypatch.setattr(sys, "argv", ["geocode_candidates.py", "--month", month.name,
+                                     "--out-dir", str(tmp_path), "--csv", str(queue)])
+    assert gc.main() == 2
+    assert queue.read_bytes() == before
+
+
+@pytest.mark.parametrize("active", [None, "ncp"])
+def test_read_timeout_retries_the_query(monkeypatch, active):
+    calls = []
+    sleeps = []
+
+    def reply(backend, *_):
+        calls.append(backend)
+        if len(calls) == 1:
+            raise TimeoutError("read timed out")
+        return [{"title": "A"}]
+
+    monkeypatch.setattr(gc, "_active", active)
+    monkeypatch.setattr(gc, "_call", reply)
+    monkeypatch.setattr(gc.time, "sleep", sleeps.append)
+    assert gc.search("A", "id", "secret") == [{"title": "A"}]
+    assert calls == ["ncp", "ncp"]
+    assert sleeps == [1.0]
+
+
+def test_read_timeout_stops_after_network_budget(monkeypatch):
+    sleeps = []
+
+    def timeout(*_):
+        raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(gc, "_active", "ncp")
+    monkeypatch.setattr(gc, "_call", timeout)
+    monkeypatch.setattr(gc.time, "sleep", sleeps.append)
+    with pytest.raises(TimeoutError):
+        gc.search("A", "id", "secret")
+    assert sleeps == [1.0, 2.0]
+
+
+def test_coordinate_precision_does_not_hide_merge_candidates():
+    rows = [_row("A", lat="36.600", lng="127.30"), _row("B"),
+            _row("C", lat="36.6000001")]
+    assert gc.coordinate_clusters(rows) == [("36.6,127.3", rows[:2])]

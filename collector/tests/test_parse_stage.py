@@ -216,3 +216,43 @@ def test_ranges_times_and_totals_do_not_establish_a_year(monkeypatch, tmp_path):
 def test_date_range_keeps_the_start_date_and_its_explicit_year():
     assert pd.parse_date("2031.7.7.~7.9.").isoformat() == "2031-07-07"
     assert pd.parse_date("7월 7일18시") is None
+
+
+def test_empty_rerun_keeps_previous_transactions(monkeypatch, tmp_path, capsys):
+    sheet = [HEADER, line("2026-07-03", "Example", 100)]
+    code, _ = run(monkeypatch, tmp_path, [
+        {"nttNo": "1", "department": "Test", "files": {"a.xlsx": [("Table", sheet)]}}])
+    assert code == 0
+    path = tmp_path / "2026-07" / "raw_transactions.json"
+    previous = path.read_bytes()
+
+    def broken(path):
+        raise ValueError("broken attachment")
+
+    monkeypatch.setattr(pd, "read_sheets", broken)
+    assert pd.main() == 1
+    assert "broken attachment" in capsys.readouterr().out
+    assert path.read_bytes() == previous
+
+
+def test_xls_1904_date_system(monkeypatch):
+    import datetime as dt
+    from types import SimpleNamespace
+
+    # xlrd returns serials even for date-formatted cells. This one also
+    # establishes the year for the second visit.
+    day = dt.datetime(2026, 7, 10)
+    serial = (day - dt.datetime(1904, 1, 1)).days
+    cells = [HEADER, line(serial, "A", 40000), line("7.11.", "B", 1000),
+             line(20260712, "C", 2000)]
+    sheet = SimpleNamespace(name="Table", nrows=len(cells), ncols=len(HEADER),
+                            cell_value=lambda r, c: cells[r][c],
+                            cell_type=lambda r, c: 3 if r in (1, 3) and c == 1 else 1)
+    book = SimpleNamespace(datemode=1, sheets=lambda: [sheet])
+    xlrd = SimpleNamespace(open_workbook=lambda path: book, XL_CELL_DATE=3,
+                           xldate_as_datetime=lambda n, mode: day if (n, mode) == (serial, 1)
+                           else pytest.fail("wrong serial or date system"))
+    monkeypatch.setitem(sys.modules, "xlrd", xlrd)
+    table, = pd.read_tables("dates.xls", 2026, 7)
+    assert [(r["date"], r["amount"]) for r in table.rows] == [
+        ("2026-07-10", 40000), ("2026-07-11", 1000), ("2026-07-12", 2000)]

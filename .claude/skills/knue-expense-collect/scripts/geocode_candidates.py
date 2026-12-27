@@ -35,9 +35,9 @@ from pathlib import Path
 
 # Run as a script, only this directory is importable; `collector` sits at the repository root.
 sys.path.insert(0, str(Path(__file__).resolve().parents[4]))
-from collector.build_places import load_aliases  # noqa: E402
+from collector.build_places import load_aliases, parse_float, read_normalized  # noqa: E402
 from collector.review_queue import scan_queue  # noqa: E402
-from collector.validate import DatasetUnusable, normalize_name  # noqa: E402
+from collector.validate import DatasetUnusable, as_number, normalize_name  # noqa: E402
 
 # The 검색 API moved to NAVER Cloud Platform's NAVER API HUB, which changed both
 # the host and the auth header names. Keys issued on the old NAVER Developers
@@ -135,8 +135,10 @@ def search(query: str, client_id: str, secret: str, display: int = 5,
                 last = exc
                 continue
             raise
-        except urllib.error.URLError as exc:
-            if _active is None:
+        except (urllib.error.URLError, TimeoutError) as exc:
+            # A timeout while reading the response body escapes urllib unwrapped.
+            # Retry it on the same gateway even during the first lookup.
+            if _active is None and not isinstance(exc, TimeoutError):
                 last = exc
                 continue
             if network_tries >= 2:
@@ -283,18 +285,33 @@ def load_existing(path: str) -> tuple[list[dict], list[str]]:
     return [row for _, row in scan.rows], columns
 
 
-def write_queue(path: str, rows: list[dict], columns: list[str]) -> None:
-    """Write beside the queue and rename over it, so a crash cannot truncate it.
+def queue_snapshot(path: str) -> bytes | None:
+    """Capture the queue before reading it for an update, including the first run."""
+    try:
+        return Path(path).read_bytes()
+    except FileNotFoundError:
+        return None
 
-    The file is committed and holds every verdict a reviewer has made. Pass the
-    ``columns`` ``load_existing`` returned: they carry the ones a reviewer added.
-    """
-    temp = path + ".tmp"
-    with open(temp, "w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
-        writer.writeheader()
-        writer.writerows(rows)
-    os.replace(temp, path)
+
+def write_queue(path: str, rows: list[dict], columns: list[str], before: bytes | None) -> None:
+    """Reserve the rename source exclusively and reject a stale read before replacing."""
+    temp = Path(path + ".tmp")
+    try:
+        handle = temp.open("x", encoding="utf-8", newline="")
+    except FileExistsError as exc:
+        raise SystemExit(f"{temp} already exists — check for another writer or an "
+                         "interrupted update before retrying") from exc
+    try:
+        with handle:
+            writer = csv.DictWriter(handle, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+        if queue_snapshot(path) != before:
+            raise SystemExit(f"{path} changed during this run — nothing written, rerun the command")
+        os.replace(temp, path)
+    except BaseException:
+        temp.unlink(missing_ok=True)
+        raise
 
 
 def join_name(value: str | None) -> str:
@@ -316,8 +333,10 @@ def coordinate_clusters(rows: list[dict]) -> list[tuple[str, list[dict]]]:
     for row in rows:
         if (row.get("status") or "").strip() != "approved":
             continue
-        lat, lng = (row.get("lat") or "").strip(), (row.get("lng") or "").strip()
-        if not lat or not lng:
+        # Compare the numeric values the build publishes, without rounding nearby points.
+        lat = as_number(parse_float(row.get("lat") or ""))
+        lng = as_number(parse_float(row.get("lng") or ""))
+        if lat is None or lng is None:
             continue
         groups.setdefault(f"{lat},{lng}", []).append(row)
 
@@ -452,8 +471,11 @@ def main() -> int:
 
     client_id, secret = credentials()
     root = os.path.join(args.out_dir, args.month)
-    with open(os.path.join(root, "normalized_places.json"), encoding="utf-8") as fh:
-        places = json.load(fh)["places"]
+    try:
+        places = read_normalized(Path(root) / "normalized_places.json")["places"]
+    except DatasetUnusable as exc:
+        print(exc, file=sys.stderr)
+        return 2
 
     # Older month files could split one name across entries. The month guard
     # would count only the first entry for a known name, or append two new rows.
@@ -463,6 +485,7 @@ def main() -> int:
               "rerun normalize_places.py for this month", file=sys.stderr)
         return 2
 
+    snapshot = queue_snapshot(args.csv)
     existing_rows, columns = load_existing(args.csv)
     by_name: dict[str, list[dict]] = {}
     for row in existing_rows:
@@ -543,7 +566,7 @@ def main() -> int:
         row["note"] = "; ".join(notes)
         new_rows.append(row)
 
-    write_queue(args.csv, existing_rows + new_rows, columns)
+    write_queue(args.csv, existing_rows + new_rows, columns, snapshot)
 
     print(f"{args.month}: {len(new_rows)} new pending rows -> {args.csv}")
     print(f"  existing rows updated       : {counts['updated']}")

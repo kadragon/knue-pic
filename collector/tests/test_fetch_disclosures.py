@@ -289,3 +289,51 @@ def test_an_unbracketed_department_is_not_read_as_a_program():
         ("70001", "재무과 2025년 8월 업무추진비 집행내역"),
         ("70002", "[재무과] 2025년 8월 업무추진비 집행내역"),
     ]) == {"70002"}
+
+
+def test_empty_rerun_keeps_previous_manifest(tmp_path, monkeypatch):
+    root = tmp_path / "2026-07"
+    root.mkdir()
+    manifest = root / "posts.json"
+    previous = b'{"month":"2026-07","posts":[{"nttNo":"1","files":[]}]}'
+    manifest.write_bytes(previous)
+    _board(monkeypatch, [])
+    monkeypatch.setattr("sys.argv", ["fetch", "--month", root.name, "--out-dir", str(tmp_path)])
+    assert fd.main() == 1
+    assert manifest.read_bytes() == previous
+
+
+def test_spaced_title_on_plain_listing_replaces_older_post(monkeypatch):
+    page = ('<a href="?nttNo=1">[Test] 업무추진비 2026년 7월</a>'
+            '<a href="?nttNo=2">[Test] 업무 추진비 2026년 7월</a>')
+    monkeypatch.setattr(fd, "fetch_text", lambda url: "" if "searchCnd" in url else page)
+    posts = fd.collect_posts(2026, 7, max_pages=2, quiet_pages=3)
+    kept, superseded = fd.drop_superseded(posts)
+    assert [p["nttNo"] for p in kept] == ["2"]
+    assert [p["nttNo"] for p in superseded] == ["1"]
+
+
+@pytest.mark.parametrize(("label", "expected"), [
+    ("2025년 12월~2026년 2월", {(2025, 12), (2026, 1), (2026, 2)}),
+    ("2026년 7월 - 2026년 9월", {(2026, 7), (2026, 8), (2026, 9)}),
+    ("2026년 7월, 2026년 9월", {(2026, 7), (2026, 9)}),
+    ("2026년 7월 및 9월", {(2026, 7), (2026, 9)}),
+])
+def test_multi_month_title(label, expected):
+    assert fd.title_months(f"[Test] {label} 업무추진비") == expected
+
+
+@pytest.mark.parametrize("fund", ["교내 역량강화사업", "공사 용역"])
+def test_program_words_stay_separate(fund):
+    assert _kept([
+        ("1", f"[Test] {fund} 2026년 8월 업무추진비"),
+        ("2", "[Test] 2026년 8월 업무추진비"),
+    ]) == {"1", "2"}
+
+
+def test_unbracketed_spaced_repost_counts_once(monkeypatch):
+    _board(monkeypatch, [[("1", "재무과 업무추진비 2026년 7월"),
+                          ("2", "재무과 업무 추진비 2026년 7월")]])
+    kept, superseded = fd.drop_superseded(fd.collect_posts(2026, 7, 2, 3))
+    assert [(p["nttNo"], p["department"]) for p in kept] == [("2", "재무과")]
+    assert [p["nttNo"] for p in superseded] == ["1"]

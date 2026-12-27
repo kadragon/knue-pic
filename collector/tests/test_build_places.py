@@ -800,3 +800,23 @@ def test_a_decomposed_id_map_entry_is_not_minted_a_second_id(fixture: Fixture) -
                               encoding="utf-8")
     assert fixture.run() == EXIT_OK
     assert fixture.places()[0]["id"] == "restaurant_000007"
+
+
+@pytest.mark.parametrize("fields", [
+    {"display_name": " \ufeff "},
+    {"road_address": "\ufeff \ufeff", "address": ""},
+])
+def test_browser_blank_fields_stop_build(fixture: Fixture, fields: dict[str, str]) -> None:
+    write_csv(fixture.candidates, [row(**fields)])
+    assert fixture.run() == EXIT_UNUSABLE
+    assert not fixture.output.exists()
+    assert not fixture.id_map.exists()
+
+
+def test_mixed_month_stops_before_assigning_ids(fixture: Fixture, capsys) -> None:
+    path = fixture.out_dir / "2026-07" / "normalized_places.json"
+    path.write_text(json.dumps({"month": "2026-06", "places": [normalized()]}), encoding="utf-8")
+    assert fixture.run() == EXIT_UNUSABLE
+    assert "normalized_places.json" in capsys.readouterr().err
+    assert not fixture.output.exists()
+    assert not fixture.id_map.exists()

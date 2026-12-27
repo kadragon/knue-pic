@@ -128,7 +128,16 @@ def read_sheets(path: str) -> list[tuple[str, list[list]]]:
         import xlrd
 
         book = xlrd.open_workbook(path)
-        return [(ws.name, [[ws.cell_value(r, c) for c in range(ws.ncols)]
+
+        def cell_value(ws, r, c):
+            value = ws.cell_value(r, c)
+            # xlrd leaves dates as serial numbers even in 1904-based workbooks.
+            # A date style can also cover a numeric YYYYMMDD or a time.
+            if book.datemode and ws.cell_type(r, c) == xlrd.XL_CELL_DATE and 20_000 <= value <= 80_000:
+                return xlrd.xldate_as_datetime(value, book.datemode)
+            return value
+
+        return [(ws.name, [[cell_value(ws, r, c) for c in range(ws.ncols)]
                            for r in range(ws.nrows)])
                 for ws in book.sheets()]
     raise ValueError(f"unsupported spreadsheet: {path}")
@@ -406,8 +415,13 @@ def main() -> int:
     payload = {"month": args.month, "transactions": transactions, "sheetReport": report,
                "sharedReceiptRows": shared_rows}
     out_path = os.path.join(root, "raw_transactions.json")
-    with open(out_path, "w", encoding="utf-8") as fh:
-        json.dump(payload, fh, ensure_ascii=False, indent=1)
+    # A first empty run still needs its sheet report. A failed retry must not
+    # replace the transactions used by the build with an empty month.
+    if not transactions and os.path.exists(out_path):
+        print(f"No transactions found — kept the previous {out_path}", file=sys.stderr)
+    else:
+        with open(out_path, "w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=1)
 
     departments = {t["department"] for t in transactions}
     print(f"{args.month}: {len(transactions)} transactions from {len(departments)} departments"

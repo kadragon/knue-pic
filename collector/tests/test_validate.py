@@ -808,3 +808,9 @@ def test_one_name_approved_in_both_forms_is_still_ambiguous(tmp_path: Path) -> N
     violations = check(dataset(), approved, duplicates)
     assert checks_reported(violations) == {9}
     assert "ambiguous" in details(violations)
+
+
+def test_browser_blank_fields_fail_validation() -> None:
+    violations = check(dataset(place(name=" \ufeff ", address="\ufeff \ufeff")), approvals(),
+                       id_names=ids_from(dataset()))
+    assert checks_reported(violations) == {7, 8}

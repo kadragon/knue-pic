@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import pathlib
 import re
+import unicodedata
 
 import pytest
 
@@ -75,3 +76,7 @@ def test_the_browser_and_the_collector_publish_the_same_closed_set() -> None:
     assert declared is not None, "src/data/types.ts no longer declares PLACE_KINDS as an array"
 
     assert tuple(re.findall(r"'([^']+)'", declared.group(1))) == PLACE_KINDS
+
+
+def test_decomposed_kind_matches_displayed_category() -> None:
+    assert derive_kind(unicodedata.normalize("NFD", "음식점>카페,디저트")) == "cafe"

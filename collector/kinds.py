@@ -16,6 +16,7 @@ user-facing string does.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # The published set, in the order the UI lists them. `src/data/types.ts` -> `PLACE_KINDS` is the
 # browser-side copy; the validator checks membership so the two can never silently diverge.
@@ -73,6 +74,7 @@ def derive_kind(category_path: str | None) -> str:
     if not category_path:
         return UNCLASSIFIED_KIND
 
+    category_path = unicodedata.normalize("NFC", category_path)
     segments = [segment.strip() for segment in _SEPARATORS.split(category_path)]
     for kind, keywords in _RULES:
         if any(_matches(segment, keyword) for segment in segments for keyword in keywords):

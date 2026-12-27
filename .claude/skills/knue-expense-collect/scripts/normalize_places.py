@@ -39,7 +39,7 @@ def canonical(name: str) -> str:
     text = _CORP.sub("", unicodedata.normalize("NFC", name))
     text = text.replace("까페", "카페")
     text = re.sub(r"[\s·ㆍ'\"`’‘“”]", "", text)
-    return unicodedata.normalize("NFC", text.strip(" .-").strip())
+    return unicodedata.normalize("NFC", text.strip(" .-\ufeff").strip())
 
 
 def classify(key: str, rules: dict) -> tuple[str, str]:

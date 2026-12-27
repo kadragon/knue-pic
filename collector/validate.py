@@ -246,7 +246,9 @@ def text_or_none(value: Any) -> str | None:
     """
     if not isinstance(value, str):
         return None
-    trimmed = value.strip()
+    # ECMAScript trim includes U+FEFF, even inside a pasted CSV cell.
+    trimmed = value.strip("\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005"
+                          "\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff")
     return trimmed or None
 
 

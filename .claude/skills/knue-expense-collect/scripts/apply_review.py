@@ -26,7 +26,7 @@ import sys
 # of the queue's shape: a second copy here would drift the first time stage 4
 # gains a column.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from geocode_candidates import join_name, load_existing, write_queue  # noqa: E402
+from geocode_candidates import join_name, load_existing, queue_snapshot, write_queue  # noqa: E402
 
 STATUSES = {"approve": "approved", "reject": "rejected"}
 
@@ -76,14 +76,15 @@ def parse_verdicts(approve: list[str], reject: list[str]) -> dict[str, str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--approve", nargs="*", default=[], metavar="NAME",
+    ap.add_argument("--approve", nargs="*", action="extend", default=[], metavar="NAME",
                     help="canonical_name of each venue the reviewer approved")
-    ap.add_argument("--reject", nargs="*", default=[], metavar="NAME",
+    ap.add_argument("--reject", nargs="*", action="extend", default=[], metavar="NAME",
                     help="canonical_name of each venue the reviewer rejected")
     ap.add_argument("--csv", default="review_candidates.csv")
     args = ap.parse_args()
 
     verdicts = parse_verdicts(args.approve, args.reject)
+    snapshot = queue_snapshot(args.csv)
     rows, columns = load_existing(args.csv)
     if not rows:
         raise SystemExit(f"nothing written: {args.csv} holds no rows")
@@ -105,7 +106,7 @@ def main() -> int:
         print(f"{args.csv} unchanged — every named row already carried its verdict.")
         return 0
 
-    write_queue(args.csv, rows, columns)
+    write_queue(args.csv, rows, columns, snapshot)
     print(f"{changed} of {len(rows)} rows updated -> {args.csv}")
     print("Rows not named on the command line kept their status untouched.")
     return 0

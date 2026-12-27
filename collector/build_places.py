@@ -41,7 +41,7 @@ from typing import Any, Iterable
 
 from collector.kinds import derive_kind
 from collector.validate import (DatasetUnusable, as_number, month_end, normalize_name,
-                                parse_iso_date, read_id_map, read_queue, window_floor)
+                                parse_iso_date, read_id_map, read_queue, text_or_none, window_floor)
 
 # `restaurant_%06d`, assigned once and never reused (`docs/architecture.md` -> Canonical ID).
 ID_FORMAT = "restaurant_%06d"
@@ -90,7 +90,7 @@ class Approved:
 
 
 def text(value: Any) -> str:
-    """Trimmed text, or ``""``. Matches ``requireText`` in ``src/data/load.ts``."""
+    """Trim a CSV field before parsing it."""
     return value.strip() if isinstance(value, str) else ""
 
 
@@ -251,7 +251,7 @@ def load_approved(path: Path, aliases: dict[str, str]) -> dict[str, Approved]:
 
         # The road address is what a visitor would type into a map; the parcel address is the
         # fallback for the rows Naver returned without one.
-        address = text(row.get("road_address")) or text(row.get("address"))
+        address = text_or_none(row.get("road_address")) or text_or_none(row.get("address"))
         if not address:
             raise DatasetUnusable(f"{path} line {number}: approved row {display!r} has no address")
 
@@ -367,7 +367,17 @@ def check_anchor(updated_at: date, newest_end: date) -> None:
             f"{newest_end}; the months after it would publish as months with no visits")
 
 
-def raw_name_index(normalized: Any, path: Path) -> dict[str, str]:
+def read_normalized(path: Path) -> dict[str, Any]:
+    payload = read_json(path)
+    if not isinstance(payload, dict) or not isinstance(payload.get("places"), list):
+        raise DatasetUnusable(f"{path} has no 'places' list")
+    if payload.get("month", path.parent.name) != path.parent.name:
+        raise DatasetUnusable(
+            f"{path} says month {payload['month']!r}, but its directory is {path.parent.name}")
+    return payload
+
+
+def raw_name_index(normalized: dict[str, Any]) -> dict[str, str]:
     """``raw venue name`` -> ``canonicalName``, for one month.
 
     Both sides of the key are NFC (``normalize_name``): the normalizer's output and the review
@@ -378,12 +388,8 @@ def raw_name_index(normalized: Any, path: Path) -> dict[str, str]:
     (a wholesaler, a print shop); their transactions must not reach the dataset, and leaving them
     out of the index is what drops them.
     """
-    places = normalized.get("places") if isinstance(normalized, dict) else None
-    if not isinstance(places, list):
-        raise DatasetUnusable(f"{path} has no 'places' list")
-
     index: dict[str, str] = {}
-    for place in places:
+    for place in normalized["places"]:
         if not isinstance(place, dict):
             continue
         canonical = normalize_name(place.get("canonicalName")) or ""
@@ -423,8 +429,7 @@ def collect_transactions(
     if not months:
         raise no_month_data(out_dir)
     for month in months:
-        index = raw_name_index(read_json(month / "normalized_places.json"),
-                               month / "normalized_places.json")
+        index = raw_name_index(read_normalized(month / "normalized_places.json"))
         payload = read_json(month / "raw_transactions.json")
         rows = payload.get("transactions") if isinstance(payload, dict) else None
         if not isinstance(rows, list):

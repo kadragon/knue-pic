@@ -27,6 +27,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from knue_board import (  # noqa: E402
+    DISCLOSURE,
+    KEYWORD,
     attachments,
     department,
     download_attachment,
@@ -37,7 +39,6 @@ from knue_board import (  # noqa: E402
     title_months,
 )
 
-KEYWORD = "업무추진비"
 # 총장 업무추진비 is published without a 사용처 column, so no place can be
 # derived from it. Skipping it here keeps stage 2's failure log meaningful.
 SKIP_DEPARTMENTS = {"비서실"}
@@ -55,7 +56,7 @@ def collect_posts(year: int, month: int, max_pages: int, quiet_pages: int) -> li
 
     Both traversals are cheap and each catches something the other misses:
     the search skips unrelated notices, the plain listing catches posts whose
-    title spells 업무추진비 differently or omits it in a combined disclosure.
+    title splits 업무추진비 with spaces.
 
     The stop rule is positional. The board is ordered newest first, so the
     quiet-page budget only becomes a stop rule once PAGES_PAST_TARGET pages in
@@ -97,7 +98,7 @@ def collect_posts(year: int, month: int, max_pages: int, quiet_pages: int) -> li
             hit_this_page = False
             dated_this_page: list[set[tuple[int, int]]] = []
             for ntt_no, title in rows:
-                if KEYWORD not in title:
+                if not DISCLOSURE.search(title):
                     continue
                 months = title_months(title)
                 if months:
@@ -242,11 +243,7 @@ def main() -> int:
         "skippedDepartments": skipped,
         "supersededPosts": superseded,
     }
-    with open(os.path.join(root, "posts.json"), "w", encoding="utf-8") as fh:
-        json.dump(manifest, fh, ensure_ascii=False, indent=1)
-
     total_files = sum(len(p["files"]) for p in posts)
-    print(f"{args.month}: {len(posts)} posts, {total_files} attachments -> {root}")
     for post in superseded:
         print(f"  superseded: {post['nttNo']} {post['title']}")
     for post in skipped:
@@ -257,6 +254,10 @@ def main() -> int:
               " either the month was never published or the cap was hit first.",
               file=sys.stderr)
         return 1
+    with open(os.path.join(root, "posts.json"), "w", encoding="utf-8") as fh:
+        json.dump(manifest, fh, ensure_ascii=False, indent=1)
+
+    print(f"{args.month}: {len(posts)} posts, {total_files} attachments -> {root}")
     return 0
 
 
