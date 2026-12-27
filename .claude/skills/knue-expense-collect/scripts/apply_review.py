@@ -76,9 +76,9 @@ def parse_verdicts(approve: list[str], reject: list[str]) -> dict[str, str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--approve", nargs="*", default=[], metavar="NAME",
+    ap.add_argument("--approve", nargs="*", action="extend", default=[], metavar="NAME",
                     help="canonical_name of each venue the reviewer approved")
-    ap.add_argument("--reject", nargs="*", default=[], metavar="NAME",
+    ap.add_argument("--reject", nargs="*", action="extend", default=[], metavar="NAME",
                     help="canonical_name of each venue the reviewer rejected")
     ap.add_argument("--csv", default="review_candidates.csv")
     args = ap.parse_args()
