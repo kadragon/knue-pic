@@ -321,3 +321,11 @@ def test_spaced_title_on_plain_listing_replaces_older_post(monkeypatch):
 ])
 def test_multi_month_title(label, expected):
     assert fd.title_months(f"[Test] {label} 업무추진비") == expected
+
+
+@pytest.mark.parametrize("fund", ["교내 역량강화사업", "공사 용역"])
+def test_program_words_stay_separate(fund):
+    assert _kept([
+        ("1", f"[Test] {fund} 2026년 8월 업무추진비"),
+        ("2", "[Test] 2026년 8월 업무추진비"),
+    ]) == {"1", "2"}

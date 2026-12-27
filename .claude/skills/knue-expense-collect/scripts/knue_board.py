@@ -167,7 +167,7 @@ def title_months(title: str) -> set[tuple[int, int]]:
 # fund name. "[제3대학] 업무추진비 사용 내역 공개(2026. 6~7월 )" puts the whole
 # standard phrase ahead of the month; reading that as a program would split a
 # department from its own re-posts.
-_BOILERPLATE = ("업무추진비", "수의계약", "집행", "사용", "내역", "공개", "상품권", "수정")
+_BOILERPLATE = ("수의계약", "집행", "사용", "내역", "공개", "상품권", "수정")
 
 
 def program(title: str) -> str:
@@ -188,7 +188,8 @@ def program(title: str) -> str:
     hit = _MONTH.search(body)
     head = body[: hit.start()] if hit else ""
     head = " ".join(head.split()).strip(" []()<>·-,")
-    compact = head.replace(" ", "")
-    if any(word in compact for word in _BOILERPLATE):
+    # Only the disclosure keyword tolerates internal spaces. Joining all words
+    # would find 내역 across the word boundary in 교내 역량강화사업.
+    if "업무추진비" in head.replace(" ", "") or any(word in head for word in _BOILERPLATE):
         return ""
     return head
