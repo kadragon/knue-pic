@@ -135,8 +135,10 @@ def search(query: str, client_id: str, secret: str, display: int = 5,
                 last = exc
                 continue
             raise
-        except urllib.error.URLError as exc:
-            if _active is None:
+        except (urllib.error.URLError, TimeoutError) as exc:
+            # A timeout while reading the response body escapes urllib unwrapped.
+            # Retry it on the same gateway even during the first lookup.
+            if _active is None and not isinstance(exc, TimeoutError):
                 last = exc
                 continue
             if network_tries >= 2:

@@ -547,3 +547,36 @@ def test_mixed_month_cannot_add_visits_to_queue(tmp_path, monkeypatch):
                                      "--out-dir", str(tmp_path), "--csv", str(queue)])
     assert gc.main() == 2
     assert queue.read_bytes() == before
+
+
+@pytest.mark.parametrize("active", [None, "ncp"])
+def test_read_timeout_retries_the_query(monkeypatch, active):
+    calls = []
+    sleeps = []
+
+    def reply(backend, *_):
+        calls.append(backend)
+        if len(calls) == 1:
+            raise TimeoutError("read timed out")
+        return [{"title": "A"}]
+
+    monkeypatch.setattr(gc, "_active", active)
+    monkeypatch.setattr(gc, "_call", reply)
+    monkeypatch.setattr(gc.time, "sleep", sleeps.append)
+    assert gc.search("A", "id", "secret") == [{"title": "A"}]
+    assert calls == ["ncp", "ncp"]
+    assert sleeps == [1.0]
+
+
+def test_read_timeout_stops_after_network_budget(monkeypatch):
+    sleeps = []
+
+    def timeout(*_):
+        raise TimeoutError("read timed out")
+
+    monkeypatch.setattr(gc, "_active", "ncp")
+    monkeypatch.setattr(gc, "_call", timeout)
+    monkeypatch.setattr(gc.time, "sleep", sleeps.append)
+    with pytest.raises(TimeoutError):
+        gc.search("A", "id", "secret")
+    assert sleeps == [1.0, 2.0]
