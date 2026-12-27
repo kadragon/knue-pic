@@ -39,6 +39,20 @@ describe('mobile bottom sheet', () => {
     root.remove();
   });
 
+  it('uncovers the map when keyboard focus reaches 학교로 from the full sheet', () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    renderShell(root, { onRecentre: vi.fn() });
+    const handle = root.querySelector<HTMLButtonElement>('.sheet-handle')!;
+    const recentre = root.querySelector<HTMLButtonElement>('.map-recentre')!;
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'End' }));
+    recentre.focus();
+
+    expect(document.activeElement).toBe(recentre);
+    expect(root.querySelector<HTMLElement>('.sheet-panel')?.dataset['snap']).toBe('half');
+    expect(handle.getAttribute('aria-valuenow')).toBe('2');
+  });
+
   it('cycles stops on a tap, keeping the list before search inside one scroll region', () => {
     const { root, panel, handle } = setup();
     handle.click(); expect(panel.dataset['snap']).toBe('full');
