@@ -154,6 +154,24 @@ describe('bootstrap', () => {
 });
 
 describe('bootstrap accessibility', () => {
+  it('keeps focus on the shared detail when a retry succeeds', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    history.replaceState(null, '', `#place=${SAMPLE_DATASET.places[0]!.id}`);
+    const load = vi.fn<() => Promise<typeof SAMPLE_DATASET>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(SAMPLE_DATASET);
+    try {
+      await bootstrap(root, { load });
+      retryButton(root)!.focus();
+      retryButton(root)!.click();
+      await flush();
+      expect(document.activeElement).toBe(root.querySelector('.place-detail'));
+    } finally {
+      root.remove();
+    }
+  });
+
   it('keeps one live region across states so the failure is announced', async () => {
     const root = document.createElement('div');
     let reject!: (reason: Error) => void;

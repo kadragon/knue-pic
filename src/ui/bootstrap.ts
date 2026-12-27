@@ -97,11 +97,8 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
     try {
       const dataset = await load();
       renderDataset(dataset);
-      // The retry button lived in `#content` and the successful render replaced it, so the focus
-      // the user was holding has nowhere to return to. Moving it to the content region — the
-      // failure branch's `retry.focus()` in the other direction — announces the loaded page
-      // instead of silently dropping the caret to the top of the document.
-      if (retriedByUser) content.focus();
+      // The retry button is gone. A shared detail has already taken focus in syncHash().
+      if (retriedByUser && selectedPlaceId === null) content.focus();
     } catch {
       // The reason is deliberately dropped: every failure reads the same to the user, and
       // `data-state.ts` owns the wording. Retry re-runs the whole attempt, so a transient
