@@ -330,10 +330,20 @@ export async function renderPageMap(
         if (live) camera.openCluster(members);
       },
     });
+    // Register cleanup before the first SDK calls that can fail during setup.
+    const stopWheelZoom = bindWheelZoom(canvas, (delta, x, y) => {
+      const origin = map.getProjection().fromOffsetToCoord(new api.Point(x, y));
+      map.zoomBy(delta, origin, !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+    });
+    mounted = () => {
+      stopWheelZoom();
+      stopListening();
+      markers.clear();
+      releaseMap(map);
+    };
     api.Event.addListener(map, 'zoom_changed', () => {
       if (live) markers.zoomChanged();
     });
-
 
     markers.setPlaces(places);
     const camera = createMapCamera(api, map, {
@@ -341,18 +351,6 @@ export async function renderPageMap(
       coveredInsets,
       places: places.map(({ place }) => place),
     });
-    const stopWheelZoom = bindWheelZoom(canvas, (delta, x, y) => {
-      const origin = map.getProjection().fromOffsetToCoord(new api.Point(x, y));
-      map.zoomBy(delta, origin, !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-    });
-
-    mounted = () => {
-      stopWheelZoom();
-      stopListening();
-      markers.clear();
-      releaseMap(map);
-    };
-
     return {
       setPlaces: (next) => {
         if (!live) return;
