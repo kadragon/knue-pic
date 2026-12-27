@@ -894,6 +894,25 @@ describe('bootstrap page map', () => {
     expect(map.handle.focusPlace).toHaveBeenCalledExactlyOnceWith(open);
   });
 
+  it('re-centres a search selection once without replacing its yearly figures', async () => {
+    const root = document.createElement('div');
+    const map = countingMap();
+    await bootstrap(root, { load: () => Promise.resolve(SAMPLE_DATASET), renderMap: map.renderMap });
+    await flush();
+    const place = SAMPLE_DATASET.places[0]!;
+    typeQuery(root, place.name);
+    root.querySelector<HTMLButtonElement>('.place-search-results button')!.click();
+    const detail = root.querySelector('.place-detail');
+    expect(detail?.textContent).toContain(periodStatsHeading('1y'));
+
+    map.handle.focusPlace.mockClear();
+    map.options()!.onSelect!(place.id);
+
+    expect(map.handle.focusPlace).toHaveBeenCalledExactlyOnceWith(place);
+    expect(root.querySelector('.place-detail')).toBe(detail);
+    expect(root.querySelector('.place-detail-period')?.textContent).toBe(periodStatsHeading('1y'));
+  });
+
   it('tells the map about a burst of resizes once per animation frame', async () => {
     const root = document.createElement('div');
     const map = countingMap();
