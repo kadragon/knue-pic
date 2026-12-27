@@ -3,7 +3,7 @@
 #
 # Golden Principle 1 forbids runtime credentials: the web build reads no secret, and the only key
 # the app may carry is the public browser Client ID. The `secret-scan` job enforces that over
-# `src/`, so a leaked server key fails the run instead of shipping to Pages.
+# the site inputs before publication.
 name: CI
 
 on:
@@ -30,13 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Scan bundled sources for credentials
+      - name: Scan site inputs for credentials
         run: |
           set -uo pipefail
-          # Everything Vite can inline, not just `src/`: `vite.config.ts` can `define:` a value into
-          # the bundle and `index.html` is the entry template, so a key in either ships just as a
-          # key in `src/` does. Golden Principle 1 is about the deployed artifact.
-          targets='src vite.config.ts index.html'
+          # Vite bundles the entry points and copies its publicDir verbatim.
+          targets='src vite.config.ts index.html data'
           for target in $targets; do
             test -e "$target" || { echo "::error::$target not found — the secret scan had nothing to scan"; exit 1; }
           done
@@ -46,7 +44,7 @@ jobs:
           # is not itself a secret — the docs guard only its paired secret — but the browser key is
           # the one Naver identifier allowed here, and the `VITE_`-prefixed variant is caught as a
           # substring of the same alternative.
-          patterns='X-NCP-APIGW-API-KEY|NCP_APIGW|[Xx]-[Nn]aver-[Cc]lient-[Ss]ecret|client_secret|clientSecret|CLIENT_SECRET|NAVER_[A-Z_]*SECRET|VITE_NAVER_MAP_CLIENT_SECRET|NAVER_SEARCH_CLIENT_ID'
+          patterns='X-NCP-APIGW-API-KEY|NCP_APIGW|X-Naver-Client-Secret|client_secret|clientSecret|NAVER_[A-Z_]*SECRET|NAVER_SEARCH_CLIENT_ID'
           # Exit status is read explicitly: `grep` answers 0 for a match, 1 for a clean scan and 2+
           # for a read error it could not complete. Only 1 is a pass — treating 2 as "clean" would
           # turn an unreadable file into a silent green.
@@ -55,9 +53,10 @@ jobs:
           # unguarded `grep` exiting 1 — the clean scan, the case this job wants — would abort the
           # step before the status is ever read.
           status=0
-          grep -rInE "$patterns" $targets || status=$?
+          # Suppress matching lines without grep -q, which can mask read errors.
+          grep -rIiE "$patterns" $targets > /dev/null || status=$?
           if [ "$status" -eq 0 ]; then
-            echo "::error::credential-shaped string found — only the public browser Client ID may appear in the bundled sources (AGENTS.md Golden Principle 1)"
+            echo "::error::credential-shaped string found — only the public browser Client ID may appear in the site inputs (AGENTS.md Golden Principle 1)"
             exit 1
           elif [ "$status" -ne 1 ]; then
             echo "::error::grep could not complete the scan (exit $status)"
