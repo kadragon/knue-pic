@@ -381,6 +381,21 @@ describe('renderTopPlaces', () => {
     }
   });
 
+  it('announces an empty window in an existing status and clears it on recovery', () => {
+    const populated = computeTopPlaces(SAMPLE_DATASET, '1y');
+    const container = render(populated);
+    const status = container.querySelector('[role="status"]');
+    expect(status?.textContent).toBe('');
+
+    renderTopPlaces(container, computeTopPlaces(EMPTY_DATASET, '1y'), vi.fn(), HEADING);
+    expect(container.querySelector('[role="status"]')).toBe(status);
+    expect(status?.textContent).toBe(EMPTY_MESSAGE);
+
+    renderTopPlaces(container, populated, vi.fn(), HEADING);
+    expect(container.querySelector('[role="status"]')).toBe(status);
+    expect(status?.textContent).toBe('');
+  });
+
   it('shows the empty message instead of a bare list when nothing was used', () => {
     const container = render(computeTopPlaces(EMPTY_DATASET, '1y'));
 

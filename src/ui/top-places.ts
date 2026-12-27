@@ -347,19 +347,29 @@ export function renderTopPlaces(
   title.textContent = heading;
   section.append(title);
 
-  // Before either branch replaces the container's children, not just before the paged one. The
+  // Disconnect before either branch replaces the list, not just before the paged one. The
   // same container is re-rendered whenever the reader selects another window, so a switch from a
   // paged window to an empty one used to return below with the previous observer still registered,
   // watching a `더 보기` button that had just been detached and retaining the whole previous list.
   sentinelObservers.get(container)?.disconnect();
   sentinelObservers.delete(container);
 
-  if (result.entries.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'top-places-empty';
-    empty.textContent = EMPTY_MESSAGE;
-    section.append(empty);
-    container.replaceChildren(section);
+  // The paging counter disappears with the last row. Keep the empty-state status mounted
+  // across filter changes so its text update reaches assistive technology.
+  let status = container.querySelector<HTMLElement>('.top-places-status');
+  if (!status) {
+    status = document.createElement('div');
+    status.className = 'top-places-status';
+    status.setAttribute('role', 'status');
+    container.replaceChildren(section, status);
+  } else {
+    container.querySelector('.top-places')?.replaceWith(section);
+  }
+
+  const empty = result.entries.length === 0;
+  status.classList.toggle('top-places-empty', empty);
+  status.textContent = empty ? EMPTY_MESSAGE : '';
+  if (empty) {
     // The empty window is a report too: the map's pins are drawn from this list, so a window that
     // ranks nothing has to take its pins off rather than leaving the last window's standing.
     onVisibleChange?.([]);
@@ -462,7 +472,6 @@ export function renderTopPlaces(
 
   footer.append(counter, more);
   section.append(list, footer);
-  container.replaceChildren(section);
 
   appendPage();
 
