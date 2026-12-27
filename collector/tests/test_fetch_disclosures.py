@@ -361,6 +361,8 @@ def test_disclosure_wording_does_not_hide_funds(department):
 
 @pytest.mark.parametrize("wording", [
     "업무추진비 집행내역(수정)", "업무추진비 집행현황", "업무추진비 및 상품권 사용 내역",
+    "상품권 및 업무추진비 사용내역", "수의계약 및 업무추진비 사용내역",
+    "2026년도 상품권 구매내역 및 업무추진비",
 ])
 @pytest.mark.parametrize("prefix", ["[재무과]", "재무과 교내 역량강화사업"])
 def test_correction_labels_do_not_split_reposts(prefix, wording):

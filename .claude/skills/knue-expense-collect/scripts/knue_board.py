@@ -123,16 +123,19 @@ _DEPT = re.compile(r"^\[\s*([^\]]+?)\s*\]")
 
 # Remove standard wording as a phrase. A fund on either side of it is
 # still part of the repost key, even when the department has no brackets.
+_REPORT_WORDS = r"(?:\s*(?:집행|사용|내역|공개|수정|현황|구매))*"
+_OTHER_REPORT = r"(?:상품권|수의계약)" + _REPORT_WORDS
 _DISCLOSURE_PHRASE = re.compile(
-    DISCLOSURE.pattern
-    + r"(?:\s*(?:집행|사용|내역|공개|수정|현황|(?:및\s*)?(?:상품권|수의계약)|구매))*"
+    # A fiscal year can repeat the year inside the parenthesized month.
+    r"(?:(?<!\d)20\d{2}\s*(?:학년도|년도?)?\s*)?"
+    + rf"(?:(?<!\w){_OTHER_REPORT}\s*(?:및|[,·])\s*)*"
+    + DISCLOSURE.pattern + _REPORT_WORDS
+    + rf"(?:\s*(?:및|[,·])?\s*{_OTHER_REPORT})*"
     + r"(?=$|[\s()\[\]<>·,.-])"
 )
 
 
 def _disclosure_head(head: str) -> str:
-    # A leading fiscal year can repeat the year inside the parenthesized month.
-    head = re.sub(r"(?<!\d)20\d{2}(?:\s*(?:학년도|년도?))?(?=\s*" + DISCLOSURE.pattern + ")", " ", head)
     head = re.sub(r"\(\s*수정\s*\)|\[\s*수정\s*\]", " ", head)
     return " ".join(_DISCLOSURE_PHRASE.sub(" ", head).split()).strip(" []()<>·-,")
 
