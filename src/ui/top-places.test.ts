@@ -240,6 +240,24 @@ describe('renderTopPlaces', () => {
     }
   });
 
+  it('moves focus to the first new row even when another page remains', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING, {
+        pageSize: 2,
+      });
+      const more = container.querySelector<HTMLButtonElement>('.top-places-more-button')!;
+      more.focus();
+      more.click();
+
+      expect(more.isConnected).toBe(true);
+      expect(document.activeElement).toBe(container.querySelectorAll('.top-place-body')[2]);
+    } finally {
+      container.remove();
+    }
+  });
+
   it('keeps focus in the list when the last page removes the button under it', () => {
     // Activating 더 보기 on the final page destroys the focused element; a detached activeElement
     // drops the caret to the top of the document, throwing the reader to the page header the

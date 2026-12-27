@@ -413,14 +413,8 @@ export function renderTopPlaces(
     onHighlight?.(selected ?? (focused && list.contains(focused) ? focused.dataset['placeId'] ?? null : null));
   }
 
-  /**
-   * Moves focus off the button before it is removed.
-   *
-   * Activating 더 보기 on the last page destroys the element that has focus, and a detached
-   * `activeElement` drops the caret to the top of the document — the reader is thrown to the page
-   * header having just asked for the rest of the list. Focus lands on the first row this page
-   * added, which is where they were reading.
-   */
+  // Even on an intermediate page, appending above a focused button pushes it out of view
+  // and Tab would skip the new rows. Leave focus elsewhere alone during auto-paging.
   function keepFocusInList(firstIndexOfPage: number): void {
     if (document.activeElement !== more) return;
 
@@ -441,9 +435,9 @@ export function renderTopPlaces(
       })),
     );
 
+    keepFocusInList(firstIndexOfPage);
     if (rendered >= total) {
       counter.textContent = allRenderedLabel(total);
-      keepFocusInList(firstIndexOfPage);
       observer?.disconnect();
       observer = null;
       sentinelObservers.delete(container);
