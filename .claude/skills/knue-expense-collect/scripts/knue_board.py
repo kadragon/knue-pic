@@ -124,11 +124,14 @@ _DEPT = re.compile(r"^\[\s*([^\]]+?)\s*\]")
 # Remove standard wording as a phrase. A fund on either side of it is
 # still part of the repost key, even when the department has no brackets.
 _DISCLOSURE_PHRASE = re.compile(
-    DISCLOSURE.pattern + r"(?:\s*(?:집행|사용|내역|공개|수정))*(?=$|[\s()\[\]<>·,.-])"
+    DISCLOSURE.pattern
+    + r"(?:\s*(?:집행|사용|내역|공개|수정|현황|(?:및\s*)?(?:상품권|수의계약)|구매))*"
+    + r"(?=$|[\s()\[\]<>·,.-])"
 )
 
 
 def _disclosure_head(head: str) -> str:
+    head = re.sub(r"\(\s*수정\s*\)|\[\s*수정\s*\]", " ", head)
     return " ".join(_DISCLOSURE_PHRASE.sub(" ", head).split()).strip(" []()<>·-,")
 
 

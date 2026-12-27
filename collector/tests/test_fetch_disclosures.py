@@ -357,3 +357,14 @@ def test_disclosure_wording_does_not_hide_funds(department):
         ("3", f"{department} 업무추진비 국립대학육성사업 2026년 7월"),
         ("4", "교육과 업무추진비 집행내역 2026년 7월"),
     ]) == {"1", "2", "3", "4"}
+
+
+@pytest.mark.parametrize("wording", [
+    "업무추진비 집행내역(수정)", "업무추진비 집행현황", "업무추진비 및 상품권 사용 내역",
+])
+@pytest.mark.parametrize("prefix", ["[재무과]", "재무과 교내 역량강화사업"])
+def test_correction_labels_do_not_split_reposts(prefix, wording):
+    assert _kept([
+        ("1", f"{prefix} 2026년 7월 업무추진비"),
+        ("2", f"{prefix} {wording} 2026년 7월"),
+    ]) == {"2"}
