@@ -452,10 +452,10 @@ def test_a_month_run_stops_before_any_lookup_when_a_row_has_extra_cells(
     assert queue.read_bytes() == before
 
 
-def test_monthly_name_forms(tmp_path, monkeypatch):
+@pytest.mark.parametrize("variant", [unicodedata.normalize("NFD", "가"), "\ufeff가", "가\ufeff"])
+def test_monthly_name_forms(tmp_path, monkeypatch, variant):
     month = tmp_path / "2026-07"
     month.mkdir()
-    variant = unicodedata.normalize("NFD", "가")
     rows = [{"venue": name, "amount": 1, "date": "2026-07-01"}
             for name in [variant, "가"]]
     (month / "raw_transactions.json").write_text(json.dumps({"transactions": rows}))
