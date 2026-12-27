@@ -588,6 +588,34 @@ describe('bootstrap page map', () => {
     }) };
   }
 
+  it('releases the previous detail listener on retry and routes hash changes to the new panel', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    try {
+      const renderMap = vi.fn(mapOptions(createFakeNaverApi()).renderMap).mockImplementationOnce(() => {
+        throw new Error('render failed after detail setup');
+      });
+      await bootstrap(root, { load: () => Promise.resolve(SAMPLE_DATASET), renderMap });
+      const previous = added.mock.calls.find(([type]) => type === 'hashchange')?.[1];
+      expect(previous).toBeDefined();
+
+      retryButton(root)!.click();
+      await flush();
+      expect(removed).toHaveBeenCalledWith('hashchange', previous);
+
+      const place = SAMPLE_DATASET.places[0]!;
+      history.replaceState(null, '', `#place=${place.id}`);
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+      expect(root.querySelector('.place-detail')?.textContent).toContain(place.name);
+    } finally {
+      added.mockRestore();
+      removed.mockRestore();
+      root.remove();
+    }
+  });
+
   it('paints the list before it mounts the map', async () => {
     const root = document.createElement('div');
     const api = createFakeNaverApi();

@@ -61,6 +61,26 @@ describe('loadNaverMaps', () => {
     await expect(pending).rejects.toThrow(/failed to load/);
   });
 
+  it('keeps sharing a retry past the original script deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      const options = { clientId: 'key', timeoutMs: 100, readApi: () => undefined };
+      const first = loadNaverMaps(options);
+      vi.advanceTimersByTime(50);
+      injectedScript()?.dispatchEvent(new Event('error'));
+      await expect(first).rejects.toThrow(/failed to load/);
+
+      const retry = loadNaverMaps(options);
+      vi.advanceTimersByTime(60);
+      const shared = loadNaverMaps(options);
+      injectedScript()?.dispatchEvent(new Event('error'));
+      await expect(retry).rejects.toThrow(/failed to load/);
+      expect(shared).toBe(retry);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('rejects when the script loads but leaves no API behind', async () => {
     // A script that runs but defines nothing — not what a rejected key does: that bundle defines
     // `naver.maps` and nulls it only later, through the auth-failure hook (`./loader.ts`).
