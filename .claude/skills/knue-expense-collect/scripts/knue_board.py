@@ -172,7 +172,7 @@ def title_months(title: str) -> set[tuple[int, int]]:
         nums = [int(token.group()) for token in tokens]
         # A list can contain ranges. Only fill the gap across an actual range separator.
         for left, right in zip(tokens, tokens[1:]):
-            if re.fullmatch(r"\s*월?\s*[~-]\s*", tail[left.end():right.start()]):
+            if re.search(r"[~-]", tail[left.end():right.start()]):
                 lo, hi = sorted((int(left.group()), int(right.group())))
                 months.update((year, m) for m in range(lo + 1, hi) if 1 <= m <= 12)
         # Repeating the year starts a second regex match. Only a range

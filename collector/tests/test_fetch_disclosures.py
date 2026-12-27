@@ -398,3 +398,9 @@ def test_moved_correction_keeps_program(label):
     ]
     assert _kept(fund) == {"3"}
     assert _kept([("1", "[Test] 2026년 7월 업무추진비"), *fund]) == {"1", "3"}
+
+
+@pytest.mark.parametrize("separator", ["~~", "월,~", "월 -- "])
+def test_irregular_range_still_includes_middle_month(monkeypatch, separator):
+    _board(monkeypatch, [[_post(1, f"2026년 7{separator}9월")]])
+    assert [p["nttNo"] for p in fd.collect_posts(2026, 8, 2, 3)] == ["1"]
