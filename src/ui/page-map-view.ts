@@ -113,9 +113,11 @@ export function createPageMapView(
       // Read at each fit, not once: the sheet snaps and the page scrolls while the map stands.
       coveredInsets: () => mapCoveredInsets(root),
       onSelect: (placeId) => {
-        // The detail already shows this place, so the panel has nothing to repaint and reports no
-        // selection — but the reader may have pressed `학교로` since, and the pin asks for the place.
-        if (selected?.id === placeId) pageMap?.focusPlace(selected);
+        // Return from 학교로 without replacing a search or favourite's yearly figures.
+        if (selected?.id === placeId) {
+          pageMap?.focusPlace(selected);
+          return;
+        }
         onSelect(placeId);
       },
       onUnavailable: () => {

@@ -80,8 +80,12 @@ export function renderFavouriteToggle(
   const status = document.createElement('p');
   status.className = 'favourite-status';
   status.setAttribute('role', 'status');
+  let saved = store.has(id);
   const refresh = (): void => {
-    button.textContent = store.has(id) ? '즐겨찾기 해제' : '즐겨찾기 추가';
+    const next = store.has(id);
+    if (next !== saved) status.textContent = '';
+    saved = next;
+    button.textContent = saved ? '즐겨찾기 해제' : '즐겨찾기 추가';
   };
   // Another tab may change this bookmark while the detail is open; the label must match what a
   // click will do. The panel gives actions no teardown, so a detached button ends its own subscription.

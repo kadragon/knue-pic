@@ -47,14 +47,17 @@ export interface LoadOptions {
 export async function loadPlacesDataset(options: LoadOptions = {}): Promise<PlacesDataset> {
   const { baseUrl, fetchImpl = fetch, timeoutMs = DEFAULT_TIMEOUT_MS } = options;
   const url = placesUrl(baseUrl);
+  const timeoutMessage = `${url} did not respond within ${timeoutMs}ms`;
 
+  let signal: AbortSignal;
   let response: Response;
   try {
-    response = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+    signal = AbortSignal.timeout(timeoutMs);
+    response = await fetchImpl(url, { signal });
   } catch (cause) {
     const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
     throw new DatasetLoadError(
-      timedOut ? `${url} did not respond within ${timeoutMs}ms` : `Could not reach ${url}`,
+      timedOut ? timeoutMessage : `Could not reach ${url}`,
       { cause },
     );
   }
@@ -67,7 +70,10 @@ export async function loadPlacesDataset(options: LoadOptions = {}): Promise<Plac
   try {
     raw = await response.json();
   } catch (cause) {
-    throw new DatasetLoadError(`${url} is not valid JSON`, { cause });
+    // Fetch resolves at the headers. A timeout can still abort the body with an AbortError.
+    if (signal.aborted) throw new DatasetLoadError(timeoutMessage, { cause });
+    const message = cause instanceof SyntaxError ? `${url} is not valid JSON` : `Could not read ${url}`;
+    throw new DatasetLoadError(message, { cause });
   }
 
   return parseDataset(raw);

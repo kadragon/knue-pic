@@ -114,6 +114,23 @@ describe('favourites in the page', () => {
     window.dispatchEvent(new StorageEvent('storage', { key, storageArea: window.localStorage }));
     expect(document.activeElement).toBe(root.querySelector('.favourites summary'));
   });
+  it('clears a local confirmation when another tab reverses the change', async () => {
+    const root = await mount(SAMPLE_DATASET.places[0]!.id);
+    const button = click(root, '.favourite-toggle');
+    const status = root.querySelector('.favourite-status')!;
+    expect(status.textContent).toContain('추가했습니다');
+
+    window.localStorage.setItem(key, JSON.stringify(SAMPLE_DATASET.places.slice(0, 2).map((p) => p.id)));
+    window.dispatchEvent(new StorageEvent('storage', { key, storageArea: window.localStorage }));
+    expect(status.textContent).toContain('추가했습니다');
+
+    window.localStorage.setItem(key, '[]');
+    window.dispatchEvent(new StorageEvent('storage', { key, storageArea: window.localStorage }));
+
+    expect(button.textContent).toBe('즐겨찾기 추가');
+    expect(status.textContent).toBe('');
+  });
+
   it('reports write failure without changing the button or list', async () => {
     const root = await mount(SAMPLE_DATASET.places[0]!.id);
     vi.spyOn(Object.getPrototypeOf(window.localStorage) as Storage, 'setItem').mockImplementation(() => { throw new Error('quota'); });
