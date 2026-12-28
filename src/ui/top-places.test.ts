@@ -316,6 +316,37 @@ describe('renderTopPlaces', () => {
     }
   });
 
+  it.each([
+    ['an intermediate', 2, true],
+    ['the final', 4, false],
+  ])('ignores a held Enter on the row focused after %s page', (_page, pageSize, moreRemains) => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      renderTopPlaces(container, computeTopPlaces(SAMPLE_DATASET, '1y'), vi.fn(), HEADING, {
+        pageSize,
+      });
+      const more = container.querySelector<HTMLButtonElement>('.top-places-more-button')!;
+      more.focus();
+      more.click();
+      expect(more.isConnected).toBe(moreRemains);
+      const row = container.querySelectorAll('.top-place-body')[pageSize]!;
+      expect(document.activeElement).toBe(row);
+
+      // jsdom does not turn Enter into a click, so the test reads whether the browser's default
+      // activation was cancelled. `dispatchEvent` returns false when it was.
+      const press = (key: string, repeat: boolean): boolean => row.dispatchEvent(
+        new KeyboardEvent('keydown', { key, repeat, bubbles: true, cancelable: true }),
+      );
+      expect(press('Enter', true)).toBe(false);
+      expect(press('Enter', false)).toBe(true);
+      // Holding an arrow key still scrolls the list.
+      expect(press('ArrowDown', true)).toBe(true);
+    } finally {
+      container.remove();
+    }
+  });
+
   it('leaves focus alone when the last page was not requested from the button', () => {
     const container = document.createElement('div');
     document.body.append(container);

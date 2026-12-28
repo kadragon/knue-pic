@@ -470,6 +470,12 @@ export function renderTopPlaces(
 
   more.addEventListener('click', appendPage);
 
+  // Paging moves focus from `더 보기` to a new row on Enter's keydown. If the reader is still holding
+  // the key, its repeats land on that row and would open a place they never chose.
+  list.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && event.repeat) event.preventDefault();
+  });
+
   footer.append(counter, more);
   section.append(list, footer);
 
