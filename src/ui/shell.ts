@@ -93,8 +93,9 @@ export function renderShell(root: HTMLElement, options: ShellOptions = {}): void
   const scroll = document.createElement('div');
   scroll.className = 'sheet-scroll';
   scroll.append(header, provenance, content);
-  panel.append(createBottomSheet(panel, scroll), scroll);
-  root.replaceChildren(panel, mapRegion(options.onRecentre));
+  const map = mapRegion(options.onRecentre);
+  panel.append(createBottomSheet(panel, scroll, map), scroll);
+  root.replaceChildren(panel, map);
 
   // Kept until `setShellMapUnavailable` takes it off: every width asks for the map.
   root.classList.add(MAP_FIRST_CLASS);

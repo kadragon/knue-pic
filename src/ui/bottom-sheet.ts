@@ -9,7 +9,7 @@ const LABELS = ['접힘', '절반', '전체'];
  */
 export const SHEET_SNAP_EVENT = 'sheetsnap';
 
-export function createBottomSheet(panel: HTMLElement, scroll: HTMLElement): HTMLButtonElement {
+export function createBottomSheet(panel: HTMLElement, scroll: HTMLElement, map: HTMLElement): HTMLButtonElement {
   const handle = document.createElement('button');
   handle.type = 'button';
   handle.className = 'sheet-handle';
@@ -90,6 +90,10 @@ export function createBottomSheet(panel: HTMLElement, scroll: HTMLElement): HTML
   handle.addEventListener('lostpointercapture', (event) => { finish(event, true); });
   // Tabbing out of a collapsed sheet must reveal the focused control rather than clip it.
   scroll.addEventListener('focusin', () => { if (index === 0) snap(1); });
+  // The full sheet covers the map's keyboard controls, including 학교로.
+  map.addEventListener('focusin', () => {
+    if (index === 2 && getComputedStyle(handle).display !== 'none') snap(1);
+  });
   snap(1);
   return handle;
 }

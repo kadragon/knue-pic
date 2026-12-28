@@ -347,19 +347,29 @@ export function renderTopPlaces(
   title.textContent = heading;
   section.append(title);
 
-  // Before either branch replaces the container's children, not just before the paged one. The
+  // Disconnect before either branch replaces the list, not just before the paged one. The
   // same container is re-rendered whenever the reader selects another window, so a switch from a
   // paged window to an empty one used to return below with the previous observer still registered,
   // watching a `더 보기` button that had just been detached and retaining the whole previous list.
   sentinelObservers.get(container)?.disconnect();
   sentinelObservers.delete(container);
 
-  if (result.entries.length === 0) {
-    const empty = document.createElement('p');
-    empty.className = 'top-places-empty';
-    empty.textContent = EMPTY_MESSAGE;
-    section.append(empty);
-    container.replaceChildren(section);
+  // The paging counter disappears with the last row. Keep the empty-state status mounted
+  // across filter changes so its text update reaches assistive technology.
+  let status = container.querySelector<HTMLElement>('.top-places-status');
+  if (!status) {
+    status = document.createElement('div');
+    status.className = 'top-places-status';
+    status.setAttribute('role', 'status');
+    container.replaceChildren(section, status);
+  } else {
+    container.querySelector('.top-places')?.replaceWith(section);
+  }
+
+  const empty = result.entries.length === 0;
+  status.classList.toggle('top-places-empty', empty);
+  status.textContent = empty ? EMPTY_MESSAGE : '';
+  if (empty) {
     // The empty window is a report too: the map's pins are drawn from this list, so a window that
     // ranks nothing has to take its pins off rather than leaving the last window's standing.
     onVisibleChange?.([]);
@@ -413,14 +423,8 @@ export function renderTopPlaces(
     onHighlight?.(selected ?? (focused && list.contains(focused) ? focused.dataset['placeId'] ?? null : null));
   }
 
-  /**
-   * Moves focus off the button before it is removed.
-   *
-   * Activating 더 보기 on the last page destroys the element that has focus, and a detached
-   * `activeElement` drops the caret to the top of the document — the reader is thrown to the page
-   * header having just asked for the rest of the list. Focus lands on the first row this page
-   * added, which is where they were reading.
-   */
+  // Even on an intermediate page, appending above a focused button pushes it out of view
+  // and Tab would skip the new rows. Leave focus elsewhere alone during auto-paging.
   function keepFocusInList(firstIndexOfPage: number): void {
     if (document.activeElement !== more) return;
 
@@ -441,9 +445,9 @@ export function renderTopPlaces(
       })),
     );
 
+    keepFocusInList(firstIndexOfPage);
     if (rendered >= total) {
       counter.textContent = allRenderedLabel(total);
-      keepFocusInList(firstIndexOfPage);
       observer?.disconnect();
       observer = null;
       sentinelObservers.delete(container);
@@ -468,7 +472,6 @@ export function renderTopPlaces(
 
   footer.append(counter, more);
   section.append(list, footer);
-  container.replaceChildren(section);
 
   appendPage();
 
@@ -487,6 +490,9 @@ export function renderTopPlaces(
       // An entry queued before the list was replaced can still arrive after `disconnect()`. Paging
       // then would report the old list's rows, and the map would print ranks no row shows.
       if (sentinelObservers.get(container) !== watching) return;
+      // Tabbing to the button can itself scroll it into view. Keep it still so the next Tab
+      // can reach search, and leave loading the next page to explicit activation.
+      if (document.activeElement === more) return;
       if (entries.some((entry) => entry.isIntersecting)) appendPage();
     });
     observer = watching;

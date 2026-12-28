@@ -48,6 +48,21 @@ afterEach(() => {
 });
 
 describe('panel detail and URL selection', () => {
+  it('reveals the return control above a focused detail taller than the sheet', async () => {
+    const { root } = await setup();
+    // jsdom has no layout. Record which element the browser is asked to reveal after focus.
+    const reveal = vi.fn();
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = reveal;
+    try {
+      row(root).click();
+      expect(document.activeElement).toBe(root.querySelector('.place-detail'));
+      expect(reveal.mock.contexts).toContain(root.querySelector('.detail-panel-back'));
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
+
   it('opens a desktop row in the panel without a modal or second map, then restores focus', async () => {
     const { root, api } = await setup();
     const opener = row(root);
