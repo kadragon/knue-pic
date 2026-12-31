@@ -106,7 +106,7 @@ export interface PlaceListHandle {
    * Ranks `next` in the window the reader is on. The selector stands, and the list refills the same
    * container, which is what lets `renderTopPlaces` let go of the list it replaces.
    */
-  setDataset: (next: PlacesDataset) => void;
+  setDataset: (next: PlacesDataset, emptyMessage?: string) => void;
 }
 
 /**
@@ -135,6 +135,7 @@ export function renderPlaceList(
   cell.className = 'place-list-body';
 
   let current = dataset;
+  let emptyMessage: string | undefined;
   let period = active;
 
   function fill(): void {
@@ -145,7 +146,7 @@ export function renderPlaceList(
         onSelect(placeId, period);
       },
       listHeading(period),
-      { onVisibleChange, onHighlight, selection: options.selection },
+      { emptyMessage, onVisibleChange, onHighlight, selection: options.selection },
     );
   }
 
@@ -161,7 +162,8 @@ export function renderPlaceList(
   fill();
 
   return {
-    setDataset(next: PlacesDataset): void {
+    setDataset(next: PlacesDataset, message?: string): void {
+      emptyMessage = message;
       current = next;
       fill();
     },

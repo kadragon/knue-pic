@@ -588,6 +588,47 @@ describe('bootstrap page map', () => {
     }) };
   }
 
+  it('filters rankings and pins by printed campus distance and restores visit order', async () => {
+    const root = document.createElement('div');
+    document.body.append(root);
+    const api = createFakeNaverApi();
+    const places = [1.9, 1.96, 2.1].map((km, index) => ({
+      ...SAMPLE_DATASET.places[0]!,
+      id: SAMPLE_DATASET.places[index]!.id,
+      name: `식당${index}`,
+      lat: CAMPUS_ORIGIN.lat + km / 111.195,
+      lng: CAMPUS_ORIGIN.lng,
+      transactions: Array.from({ length: index + 1 }, () => ({ date: '2026-07-15', amount: 1000 })),
+    }));
+    await bootstrap(root, {
+      load: () => Promise.resolve({ ...SAMPLE_DATASET, places }),
+      ...mapOptions(api),
+    });
+    await flush();
+    periodTab(root, periodLabel('1m'))!.click();
+    kindOption(root, KIND_LABELS.restaurant)!.click();
+    const names = () => [...root.querySelectorAll('.top-place-name')].map((el) => el.textContent);
+    const toggle = root.querySelector<HTMLInputElement>('.nearby-filter input')!;
+    expect(names()).toEqual(['식당2', '식당1', '식당0']);
+    expect([...root.querySelectorAll('.top-place-distance')].map((el) => el.textContent))
+      .toEqual(['거리 2.1km', '거리 2.0km', '거리 1.9km']);
+    expect(toggle.checked).toBe(false);
+    typeQuery(root, '식당2');
+    toggle.click();
+    expect(names()).toEqual(['식당0']);
+    expect(root.querySelector('.summary-line')?.textContent).toContain('1곳');
+    expect(root.querySelector('.search-slot')?.textContent).toContain(resultCountLabel(1));
+    expect(liveDots(api)).toHaveLength(1);
+    kindOption(root, KIND_LABELS.cafe)!.click();
+    expect(root.querySelector('.top-places-empty')?.textContent).toContain('필터를 꺼');
+    kindOption(root, KIND_LABELS.restaurant)!.click();
+    toggle.click();
+    expect(names()).toEqual(['식당2', '식당1', '식당0']);
+    expect(liveDots(api)).toHaveLength(3);
+    expect(pressedTab(root)?.textContent).toContain(periodLabel('1m'));
+    root.remove();
+  });
+
   it('releases the previous detail listener on retry and routes hash changes to the new panel', async () => {
     const root = document.createElement('div');
     document.body.append(root);

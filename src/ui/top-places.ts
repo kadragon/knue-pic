@@ -288,6 +288,7 @@ export function setTopPlaceHighlight(container: HTMLElement, placeId: string | n
 }
 
 export interface TopPlacesOptions {
+  emptyMessage?: string | undefined;
   /** The place the detail panel shows now, or `null`. The panel owns it; the list only asks. */
   selection?: () => string | null;
   /** Rows in the first page, and in every page after it. */
@@ -368,7 +369,7 @@ export function renderTopPlaces(
 
   const empty = result.entries.length === 0;
   status.classList.toggle('top-places-empty', empty);
-  status.textContent = empty ? EMPTY_MESSAGE : '';
+  status.textContent = empty ? (options.emptyMessage ?? EMPTY_MESSAGE) : '';
   if (empty) {
     // The empty window is a report too: the map's pins are drawn from this list, so a window that
     // ranks nothing has to take its pins off rather than leaving the last window's standing.

@@ -3,6 +3,7 @@ import { renderFavourites, renderFavouriteToggle } from './favourites';
 import { loadPlacesDataset } from '../data/load';
 import type { Period, PlacesDataset } from '../data/types';
 import { computeMonthlyHistogram } from '../stats/histogram';
+import { distanceBand, distanceFromCampusKm } from '../stats/distance';
 import { filterByKind } from '../stats/search';
 import { computeWindowOverview } from '../stats/window-summary';
 import { computePlaceStats } from '../stats/place-stats';
@@ -148,7 +149,13 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
     // it reads as their caption rather than as a section of its own.
     const filters = document.createElement('div');
     filters.className = 'filter-head';
-    filters.append(summary, kinds);
+    const nearby = document.createElement('input');
+    nearby.type = 'checkbox';
+    nearby.autocomplete = 'off';
+    const label = document.createElement('label');
+    label.className = 'nearby-filter';
+    label.append(nearby, '교원대 직선 2km 미만');
+    filters.append(summary, kinds, label);
     content.replaceChildren(filters, favourites, list, search, detail);
 
     detailView = createDetailPanel(detail, [filters, favourites, list, search], {
@@ -196,13 +203,20 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
     // while the control still showed it as pressed.
     const initial = filterByKind(dataset, activeKind);
 
-    /**
-     * The summary counts under both filters; the chips count under the period alone, since each
-     * chip states what pressing it would show. Both are rewritten in place, never rebuilt.
-     */
+    // Distance limits discovery only. Search and favourites keep their original scope.
+    let rankingDataset = dataset;
+    nearby.addEventListener('change', () => {
+      rankingDataset = nearby.checked ? {
+        ...dataset,
+        places: dataset.places.filter((place) => distanceBand(distanceFromCampusKm(place)) === 'near'),
+      } : dataset;
+      refreshRanking();
+    });
+
+    // Each chip counts what pressing it would show under the current period and distance.
     function refreshCounts(): void {
       const { summary: totals, kindCounts, places } = computeWindowOverview(
-        dataset,
+        rankingDataset,
         activePeriod,
         activeKind,
       );
@@ -243,23 +257,18 @@ export async function bootstrap(root: HTMLElement, options: BootstrapOptions = {
     refreshCounts();
     detailView.syncHash();
 
-    /**
-     * One narrowed dataset feeds both views, so the list and the search can never disagree about
-     * what is being shown. Both are updated through their handles rather than re-rendered: the
-     * search keeps whatever the reader had typed, and the list keeps the window they are on.
-     *
-     * `selectPlace` deliberately keeps reading the *unfiltered* dataset: the detail is opened from a
-     * row that was on screen, and looking the place up in the narrowed set would make a selection
-     * fail silently the moment the two got out of step.
-     */
+    function refreshRanking(): void {
+      listView.setDataset(filterByKind(rankingDataset, activeKind),
+        nearby.checked ? '이 조건에 맞는 곳이 없습니다. 거리 필터를 꺼 보세요.' : undefined);
+      refreshCounts();
+    }
+
     function selectKind(kind: KindSelection): void {
       activeKind = kind;
       markActiveKind(kinds, kind);
 
-      const narrowed = filterByKind(dataset, kind);
-      searchView.setDataset(narrowed);
-      listView.setDataset(narrowed);
-      refreshCounts();
+      searchView.setDataset(filterByKind(dataset, kind));
+      refreshRanking();
     }
   }
 
