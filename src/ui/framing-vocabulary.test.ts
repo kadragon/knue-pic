@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DISCLAIMER } from './shell';
+import { DISCLAIMER, SOURCE_LINE } from './shell';
 
 /**
  * `docs/conventions.md` → Framing Vocabulary, enforced across the whole repo.
@@ -45,7 +45,9 @@ const BANNED = [
  * sanctioned `추천` in the product is that denial. Exempt the exact sentence, nothing wider — a
  * bare `추천` literal elsewhere in the same file still fails.
  */
-const SANCTIONED = [DISCLAIMER];
+const APPROVED_DISCLAIMER =
+  '이용 횟수는 공개된 업무추진비 결제 내역을 기준으로 계산합니다. ' +
+  '특정 장소에 대한 공식적인 추천이나 평가를 뜻하지 않습니다.';
 
 /**
  * Only string literals carry user-facing copy, so only they are scanned: an identifier named
@@ -106,15 +108,19 @@ function markupText(source: string, path: string): string {
     : source.replaceAll(/\/\*[\s\S]*?\*\//g, ' ');
 }
 
-function scannableText(path: string): string {
-  const source = SOURCES[path] ?? '';
+function scannableText(path: string, source = SOURCES[path] ?? ''): string {
   const text = path.endsWith('.ts') ? stringLiterals(source) : markupText(source, path);
 
-  return SANCTIONED.reduce((remaining, allowed) => remaining.replaceAll(allowed, ' '), text);
+  return text.replaceAll(APPROVED_DISCLAIMER, ' ');
 }
 
 describe('framing vocabulary', () => {
   const files = Object.keys(SOURCES).sort();
+
+  it('keeps the required attribution and the approved PRD §21 disclaimer', () => {
+    expect(SOURCE_LINE).toBe('데이터 기준: 한국교원대학교 업무추진비 공개자료');
+    expect(DISCLAIMER).toBe(APPROVED_DISCLAIMER);
+  });
 
   it('scans the shipped sources, so an unguarded new module cannot slip through', () => {
     // A file list that came up empty would make every assertion below vacuously pass.
@@ -153,10 +159,7 @@ describe('framing vocabulary', () => {
   it('exempts the PRD §21 disclaimer without exempting a bare 추천 beside it', () => {
     const sample = `const a = ${JSON.stringify(DISCLAIMER)}; const b = '추천';`;
 
-    const text = SANCTIONED.reduce(
-      (remaining, allowed) => remaining.replaceAll(allowed, ' '),
-      stringLiterals(sample),
-    );
+    const text = scannableText('/src/ui/shell.ts', sample);
 
     expect(text).toContain('추천');
     // Derived from the constant, not retyped: a reworded disclaimer must not quietly turn this
