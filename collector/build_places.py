@@ -32,7 +32,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
+import tempfile
 import urllib.parse
 from dataclasses import dataclass
 from datetime import date
@@ -554,16 +556,50 @@ def build(
     return {"updatedAt": updated_at.isoformat(), "places": places}
 
 
-def write_json(path: Path, payload: Any) -> None:
-    """Write via a temp file and rename, so an interrupted run cannot truncate the target."""
+def write_outputs(id_path: Path, id_map: dict[str, str], output: Path,
+                  dataset: dict[str, Any]) -> None:
+    """Stage on each target filesystem and undo the first rename if the second fails."""
+    cleanup: list[Path] = []
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = path.with_name(path.name + ".tmp")
-        temporary.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                             encoding="utf-8")
-        os.replace(temporary, path)
+        id_path.parent.mkdir(parents=True, exist_ok=True)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        ids = Path(tempfile.mkdtemp(dir=id_path.parent))
+        cleanup.append(ids)
+        data = Path(tempfile.mkdtemp(dir=output.parent))
+        cleanup.append(data)
+        new_ids = ids / "new"
+        new_data = data / "new"
+        for path, payload in ((new_ids, dict(sorted(id_map.items()))), (new_data, dataset)):
+            path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
+
+        backup = ids / "previous" if id_path.exists() else None
+        if backup is not None:
+            shutil.copy2(id_path, backup)
+        os.replace(new_ids, id_path)
+        try:
+            os.replace(new_data, output)
+        except OSError as failure:
+            try:
+                if backup is None:
+                    id_path.unlink()
+                else:
+                    os.replace(backup, id_path)
+            except OSError as rollback:
+                recovery = ""
+                if backup is not None:
+                    cleanup.remove(ids)
+                    recovery = f" Previous ID map saved at {backup}."
+                raise DatasetUnusable(
+                    f"cannot replace {output}: {failure}; rollback failed for {id_path}: "
+                    f"{rollback}.{recovery} Restore both files before publishing") from rollback
+            raise
     except OSError as cause:
-        raise DatasetUnusable(f"{path} could not be written: {cause}") from cause
+        raise DatasetUnusable(f"cannot write {id_path} and {output}: {cause}") from cause
+    finally:
+        # Cleanup must not mask a rollback error or report a committed pair as failed.
+        for directory in cleanup:
+            shutil.rmtree(directory, ignore_errors=True)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
@@ -612,8 +648,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"{len(approved)} approved row(s) and {months} month(s) of data produced no "
                 "publishable place — every transaction was dropped or fell outside the window; "
                 "check the collector's output before publishing")
-        write_json(args.id_map, dict(sorted(id_map.items())))
-        write_json(args.output, dataset)
+        write_outputs(args.id_map, id_map, args.output, dataset)
     except DatasetUnusable as cause:
         print(f"cannot build: {cause}", file=sys.stderr)
         return EXIT_UNUSABLE

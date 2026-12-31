@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import shutil
 import unicodedata
 from datetime import date
 from pathlib import Path
@@ -148,6 +150,66 @@ def test_conflicting_id_map_preserves_outputs(fixture: Fixture, payload: str) ->
     assert fixture.run() == EXIT_UNUSABLE
     assert fixture.id_map.read_text(encoding="utf-8") == payload
     assert fixture.output.read_bytes() == b"previous dataset"
+
+
+@pytest.mark.parametrize("target", ["id_map", "output"])
+@pytest.mark.parametrize("existing", [True, False])
+def test_replace_failure_preserves_pair(
+        fixture: Fixture, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+        target: str, existing: bool) -> None:
+    previous = b'{"A":"restaurant_000001"}\r\n'
+    if existing:
+        fixture.id_map.write_bytes(previous)
+        fixture.output.write_bytes(b"previous dataset")
+    before = set(fixture.output.parent.iterdir())
+    replace = os.replace
+
+    def fail_replace(src: Path, dst: Path) -> None:
+        if dst == getattr(fixture, target):
+            raise OSError("injected replacement failure")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    assert fixture.run() == EXIT_UNUSABLE
+    assert "injected replacement failure" in capsys.readouterr().err
+    assert set(fixture.output.parent.iterdir()) == before
+    if existing:
+        assert fixture.id_map.read_bytes() == previous
+        assert fixture.output.read_bytes() == b"previous dataset"
+
+
+def test_rollback_failure_reports_both_errors(
+        fixture: Fixture, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    fixture.id_map.write_bytes(b"{}")
+    replace = os.replace
+
+    def fail_after_id_install(src: Path, dst: Path) -> None:
+        if dst == fixture.output:
+            raise OSError("dataset locked")
+        if fixture.id_map.read_bytes() != b"{}":
+            raise OSError("restore denied")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", fail_after_id_install)
+    assert fixture.run() == EXIT_UNUSABLE
+    error = capsys.readouterr().err
+    assert "dataset locked" in error and "restore denied" in error
+    assert "rollback failed" in error
+    backup, = fixture.id_map.parent.glob("*/previous")
+    assert str(backup) in error
+    assert backup.read_bytes() == b"{}"
+    assert not fixture.output.exists()
+
+
+def test_cleanup_error_does_not_change_success(
+        fixture: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    def busy_directory(path: Path, *, ignore_errors: bool = False, **kwargs: Any) -> None:
+        if not ignore_errors:
+            raise OSError("directory busy")
+
+    monkeypatch.setattr(shutil, "rmtree", busy_directory)
+    assert fixture.run() == EXIT_OK
+    assert fixture.places()[0]["id"] in load_id_map(fixture.id_map).values()
 
 
 def test_clean_build_publishes_the_approved_place(fixture: Fixture) -> None:

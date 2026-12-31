@@ -109,6 +109,30 @@ npm run preview                              # eyeball the result before committ
 
 Publication is never automatic: the validator passing is necessary, a human look is also required.
 
+### Recovering a failed output replacement
+
+Run one builder at a time. Save any uncommitted pair before starting. The builder stages
+both files before replacing the ID map, then the dataset. If the second replacement raises
+an OS error, it restores the previous map or removes a newly created map and exits 2.
+If restoring an existing map fails, the error gives the path to its retained backup.
+Copy it to a safe location before retrying. It belongs with the unchanged pre-run dataset.
+Remove the temporary directory after recovery and keep it out of commits.
+
+Readers can see a mixed pair between renames. A crash, power loss, concurrent writer or
+failed rollback can leave the files inconsistent. If interrupted or told that rollback
+failed, stop publishing and preserve both current files for inspection. Restore both from
+the same known-good snapshot. For the default tracked paths, if HEAD is that snapshot
+and you have saved any local edits, run from the repository root:
+
+```bash
+git restore --source=HEAD --worktree -- collector/id_map.json data/places.json
+git diff --exit-code HEAD -- collector/id_map.json data/places.json
+```
+
+Git cannot recover unsaved local changes. For custom paths use your saved pair. If a file
+was absent before a first build, restore that absence after saving the failed output.
+Resolve any staged differences and rerun the validation step above before publishing.
+
 ## Deploy
 
 | Environment | URL | Branch | Method |
