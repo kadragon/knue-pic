@@ -365,7 +365,7 @@ export async function renderPageMap(
       },
       focusPlace: (place) => {
         if (!live) return;
-        markers.focus(place?.id ?? null);
+        markers.focus(place);
         camera.focus(place);
       },
       coverChanged: () => {
