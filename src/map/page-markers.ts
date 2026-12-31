@@ -158,7 +158,7 @@ export interface PageMarkers {
   /** Lights the pin for `placeId` and no other. See `PageMapHandle.highlight`. */
   highlight(placeId: string | null): void;
   /** The place the detail shows, or `null`: it joins no cluster and stands with the pins. */
-  focus(placeId: string | null): void;
+  focus(place: PlaceRecord | null): void;
   /** The map's zoom moved, so the dots that would stack are not the same ones. */
   zoomChanged(): void;
   /** Takes every marker off the map. */
@@ -192,7 +192,8 @@ export function createPageMarkers(
   /** Cluster markers standing now, keyed by their member ids — an unchanged group keeps its marker. */
   const clusterMarkers = new Map<string, NaverMarker>();
   /** The place the detail is showing: its dot joins no cluster and stands with the pins. */
-  let focusedId: string | null = null;
+  let focused: PlaceRecord | null = null;
+  let results: PageMapPlace[] = [];
 
   /**
    * Regroups the dots for the current zoom: hides each dot a cluster now stands in for, brings back
@@ -203,7 +204,7 @@ export function createPageMarkers(
    */
   const recluster = (): void => {
     const dots = [...markers]
-      .filter(([id, entry]) => entry.label === null && id !== focusedId)
+      .filter(([id, entry]) => entry.label === null && id !== focused?.id)
       .map(([id, { place }]) => ({ id, lat: place.lat, lng: place.lng }));
     // Every pin, shown or not: a pin never hides, so each one is standing on the map.
     const obstacles = [...markers.values()]
@@ -274,7 +275,7 @@ export function createPageMarkers(
       ? entry.active
         ? ACTIVE_PIN_Z_INDEX
         : PIN_Z_INDEX
-      : entry.place.id === focusedId
+      : entry.place.id === focused?.id
         ? PIN_Z_INDEX
         : DOT_Z_INDEX;
 
@@ -309,8 +310,14 @@ export function createPageMarkers(
     });
   };
 
-  const setPlaces = (next: PageMapPlace[]): void => {
-    const wanted = new Set(next.map(({ place }) => place.id));
+  const syncMarkers = (): void => {
+    // Only the drawing includes an excluded selection. Reuse its marker when it gains a rank.
+    const wanted = new Set(results.map(({ place }) => place.id));
+    let next = results;
+    if (focused && !wanted.has(focused.id)) {
+      wanted.add(focused.id);
+      next = [...results, { place: focused }];
+    }
     for (const [id, entry] of markers) {
       if (wanted.has(id)) continue;
       // `marker.setMap(null)` is the documented removal (see `./naver-api.ts`).
@@ -363,20 +370,24 @@ export function createPageMarkers(
   };
 
   return {
-    setPlaces,
+    setPlaces: (places) => {
+      results = places;
+      syncMarkers();
+    },
     highlight,
-    focus: (placeId) => {
-      const previousId = focusedId;
-      focusedId = placeId;
-      // Restacked before regrouping, both ways: the dot that loses focus drops back under clusters.
-      for (const id of new Set([previousId, focusedId])) {
-        const entry = id === null ? undefined : markers.get(id);
+    focus: (place) => {
+      const previous = focused;
+      focused = place;
+      syncMarkers();
+      for (const selection of new Set([previous, focused])) {
+        const entry = selection && markers.get(selection.id);
         if (entry) restyle(entry);
       }
-      recluster();
     },
     zoomChanged: recluster,
     clear: () => {
+      results = [];
+      focused = null;
       for (const entry of markers.values()) detachOnRelease(entry.marker);
       markers.clear();
       for (const marker of clusterMarkers.values()) detachOnRelease(marker);

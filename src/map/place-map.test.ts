@@ -1274,6 +1274,34 @@ describe('page map dot clusters', () => {
     expect(onMap(api, NEAR)).toBe(true);
   });
 
+  it('keeps one marker for an excluded selection across filter changes', async () => {
+    const api = createFakeNaverApi();
+    const results = [{ place: ALWAYS }, { place: NEAR }, { place: CAFE, label: '1' }];
+    const map = await clustered(api, results);
+    const selected = () => api.markers.filter(
+      (marker) => marker.title === FAR.name && marker.attached.at(-1) === api.maps[0],
+    );
+
+    map.focusPlace(FAR);
+    expect(selected()).toHaveLength(1);
+    expect(selected()[0]?.options.position.lat()).toBe(FAR.lat);
+    expect(selected()[0]?.options.position.lng()).toBe(FAR.lng);
+    expect(selected()[0]?.icon?.content).toContain('page-map-dot');
+    expect(clusters(api).map(({ title }) => title)).toEqual([clusterLabel(2)]);
+    expect(dotFor(api, CAFE)?.icon?.content).toBe(pinLabelMarkup('1', false));
+    expect(results).toHaveLength(3);
+
+    map.setPlaces([...results, { place: FAR, label: '2' }]);
+    expect(selected()).toHaveLength(1);
+    expect(selected()[0]?.icon?.content).toContain('>2<');
+
+    map.setPlaces([]);
+    expect(selected()).toHaveLength(1);
+    expect(selected()[0]?.icon?.content).toContain('page-map-dot');
+    map.focusPlace(null);
+    expect(selected()).toHaveLength(0);
+  });
+
   it('keeps the focused place out of any cluster, and folds it back when the detail closes', async () => {
     const api = createFakeNaverApi();
     const map = await clustered(api, [{ place: ALWAYS }, { place: NEAR }]);
