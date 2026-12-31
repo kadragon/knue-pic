@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import shutil
 import unicodedata
 from datetime import date
 from pathlib import Path
@@ -194,7 +195,21 @@ def test_rollback_failure_reports_both_errors(
     error = capsys.readouterr().err
     assert "dataset locked" in error and "restore denied" in error
     assert "rollback failed" in error
+    backup, = fixture.id_map.parent.glob("*/previous")
+    assert str(backup) in error
+    assert backup.read_bytes() == b"{}"
     assert not fixture.output.exists()
+
+
+def test_cleanup_error_does_not_change_success(
+        fixture: Fixture, monkeypatch: pytest.MonkeyPatch) -> None:
+    def busy_directory(path: Path, *, ignore_errors: bool = False, **kwargs: Any) -> None:
+        if not ignore_errors:
+            raise OSError("directory busy")
+
+    monkeypatch.setattr(shutil, "rmtree", busy_directory)
+    assert fixture.run() == EXIT_OK
+    assert fixture.places()[0]["id"] in load_id_map(fixture.id_map).values()
 
 
 def test_clean_build_publishes_the_approved_place(fixture: Fixture) -> None:

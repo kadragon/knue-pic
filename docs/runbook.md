@@ -114,7 +114,9 @@ Publication is never automatic: the validator passing is necessary, a human look
 Run one builder at a time. Save any uncommitted pair before starting. The builder stages
 both files before replacing the ID map, then the dataset. If the second replacement raises
 an OS error, it restores the previous map or removes a newly created map and exits 2.
-The temporary backup is discarded even if rollback fails.
+If restoring an existing map fails, the error gives the path to its retained backup.
+Copy it to a safe location before retrying. It belongs with the unchanged pre-run dataset.
+Remove the temporary directory after recovery and keep it out of commits.
 
 Readers can see a mixed pair between renames. A crash, power loss, concurrent writer or
 failed rollback can leave the files inconsistent. If interrupted or told that rollback

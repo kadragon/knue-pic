@@ -559,36 +559,47 @@ def build(
 def write_outputs(id_path: Path, id_map: dict[str, str], output: Path,
                   dataset: dict[str, Any]) -> None:
     """Stage on each target filesystem and undo the first rename if the second fails."""
+    cleanup: list[Path] = []
     try:
         id_path.parent.mkdir(parents=True, exist_ok=True)
         output.parent.mkdir(parents=True, exist_ok=True)
-        with (tempfile.TemporaryDirectory(dir=id_path.parent) as ids,
-              tempfile.TemporaryDirectory(dir=output.parent) as data):
-            new_ids = Path(ids) / "new"
-            new_data = Path(data) / "new"
-            for path, payload in ((new_ids, dict(sorted(id_map.items()))), (new_data, dataset)):
-                path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-                                encoding="utf-8")
+        ids = Path(tempfile.mkdtemp(dir=id_path.parent))
+        cleanup.append(ids)
+        data = Path(tempfile.mkdtemp(dir=output.parent))
+        cleanup.append(data)
+        new_ids = ids / "new"
+        new_data = data / "new"
+        for path, payload in ((new_ids, dict(sorted(id_map.items()))), (new_data, dataset)):
+            path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+                            encoding="utf-8")
 
-            backup = Path(ids) / "previous" if id_path.exists() else None
-            if backup is not None:
-                shutil.copy2(id_path, backup)
-            os.replace(new_ids, id_path)
+        backup = ids / "previous" if id_path.exists() else None
+        if backup is not None:
+            shutil.copy2(id_path, backup)
+        os.replace(new_ids, id_path)
+        try:
+            os.replace(new_data, output)
+        except OSError as failure:
             try:
-                os.replace(new_data, output)
-            except OSError as failure:
-                try:
-                    if backup is None:
-                        id_path.unlink()
-                    else:
-                        os.replace(backup, id_path)
-                except OSError as rollback:
-                    raise DatasetUnusable(
-                        f"cannot replace {output}: {failure}; rollback failed for {id_path}: "
-                        f"{rollback}. Restore both files before publishing") from rollback
-                raise
+                if backup is None:
+                    id_path.unlink()
+                else:
+                    os.replace(backup, id_path)
+            except OSError as rollback:
+                recovery = ""
+                if backup is not None:
+                    cleanup.remove(ids)
+                    recovery = f" Previous ID map saved at {backup}."
+                raise DatasetUnusable(
+                    f"cannot replace {output}: {failure}; rollback failed for {id_path}: "
+                    f"{rollback}.{recovery} Restore both files before publishing") from rollback
+            raise
     except OSError as cause:
         raise DatasetUnusable(f"cannot write {id_path} and {output}: {cause}") from cause
+    finally:
+        # Cleanup must not mask a rollback error or report a committed pair as failed.
+        for directory in cleanup:
+            shutil.rmtree(directory, ignore_errors=True)
 
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
