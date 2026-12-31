@@ -143,7 +143,7 @@ dance per file.
   and a monthly trend chart of `HISTOGRAM_MONTHS` bars whose series is spelled out in its
   `aria-label`.
 - At ≥ 768px the map *is* the page: a full-bleed Naver map with `#content` as a ~360px panel on
-  the left, and one marker per place that passes the period and 업종 filters — a numbered pin for
+  the left, and one marker per place that passes the period, 업종 and optional campus distance filters — a numbered pin for
   each row the list is currently showing, a neutral dot for every other. Three rules hold it honest,
   and all three are tests rather than opinions — no marker size, shade or hue may vary with the
   visit count (`src/map/place-map.test.ts` → `renderPageMap` compares the whole icon option across
